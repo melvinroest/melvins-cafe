@@ -72,9 +72,32 @@ def migration_002_add_jobs_discovery_completed_at():
     print("Migration complete")
 
 
+def migration_003_add_discovered_via():
+    """
+    Add discovered_via column to track which URLs were used to discover each job.
+    Stored as JSON array of unique URL strings.
+    Executed: 2026-01-27
+    """
+    conn = get_connection()
+
+    cursor = conn.execute("PRAGMA table_info(avature_job_details)")
+    columns = {row[1] for row in cursor.fetchall()}
+
+    if 'discovered_via' not in columns:
+        conn.execute("ALTER TABLE avature_job_details ADD COLUMN discovered_via TEXT")
+        print("Added discovered_via column")
+    else:
+        print("Column discovered_via already exists")
+
+    conn.commit()
+    conn.close()
+    print("Migration complete")
+
+
 MIGRATIONS = {
     "001_add_skip_columns": migration_001_add_skip_columns,
     "002_add_jobs_discovery_completed_at": migration_002_add_jobs_discovery_completed_at,
+    "003_add_discovered_via": migration_003_add_discovered_via,
 }
 
 

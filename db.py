@@ -55,6 +55,7 @@ def _init_db():
             raw_html TEXT,
             discovered_at TEXT DEFAULT CURRENT_TIMESTAMP,
             fetched_at TEXT,
+            discovered_via TEXT,
             PRIMARY KEY (domain, job_id),
             FOREIGN KEY (domain) REFERENCES avature_domains_xml_stats(domain)
         )
