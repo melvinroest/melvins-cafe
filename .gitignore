@@ -1,0 +1,6 @@
+old/
+__marimo__
+__pycache__
+.DS_Store
+notes/
+datalake/urls.txt
