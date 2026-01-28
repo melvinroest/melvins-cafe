@@ -40,7 +40,8 @@ def _init_db():
         canonical_domain TEXT,
         skip BOOLEAN DEFAULT 0,
         skip_reason TEXT,
-        jobs_discovery_completed_at TEXT
+        jobs_discovery_completed_at TEXT,
+        last_probed_id INTEGER
     )
     """)
 
@@ -50,7 +51,7 @@ def _init_db():
             job_id INTEGER NOT NULL,
             job_url TEXT NOT NULL,
             title TEXT,
-            description TEXT,
+            xml_feed_description TEXT,
             pub_date TEXT,
             raw_html TEXT,
             discovered_at TEXT DEFAULT CURRENT_TIMESTAMP,
@@ -58,6 +59,22 @@ def _init_db():
             discovered_via TEXT,
             PRIMARY KEY (domain, job_id),
             FOREIGN KEY (domain) REFERENCES avature_domains_xml_stats(domain)
+        )
+        """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS domain_ips (
+            domain TEXT PRIMARY KEY,
+            ip TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS ips (
+            ip TEXT PRIMARY KEY,
+            comment TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
         """)
     conn.commit()

@@ -46,6 +46,7 @@ def _():
         pl,
         q,
         requests,
+        socket,
         timedelta,
     )
 
@@ -187,41 +188,54 @@ def _(ds, pl):
 
 
 @app.cell(hide_code=True)
-def _():
+def _(domain, ds_filtered, get_connection, pl, socket):
     # Are all instances hosted on the same IP or different ones? Mostly different ones
-    # _results = {}
-    # for _domain in ds_filtered['domain']:
-    #     try:
-    #         ip = socket.gethostbyname(_domain)
-    #         _results[_domain] = ip
-    #     except socket.gaierror:
-    #         _results[domain] = "NXDOMAIN"
+    _results = {}
+    for _domain in ds_filtered['domain']:
+        try:
+            ip = socket.gethostbyname(_domain)
+            _results[_domain] = ip
+        except socket.gaierror:
+            _results[domain] = "NXDOMAIN"
 
-    # # Convert results dict to a DataFrame
-    # _ip_df = pl.DataFrame({
-    #     "domain": list(_results.keys()),
-    #     "ip": list(_results.values())
-    # })
+    # Convert results dict to a DataFrame
+    _ip_df = pl.DataFrame({
+        "domain": list(_results.keys()),
+        "ip": list(_results.values())
+    })
 
-    # # Group by IP and count
-    # _ip_counts = (
-    #     _ip_df
-    #     .group_by("ip")
-    #     .agg(pl.count().alias("count"))
-    #     .sort("count", descending=True)
-    # )
+    # Group by IP and count
+    _ip_counts = (
+        _ip_df
+        .group_by("ip")
+        .agg(pl.count().alias("count"))
+        .sort("count", descending=True)
+    )
 
-    # _ip_grouped = (
-    #     _ip_df
-    #     .group_by("ip")
-    #     .agg([
-    #         pl.count().alias("count"),
-    #         pl.col("domain").alias("domains")
-    #     ])
-    #     .sort("count", descending=True)
-    # )
+    _ip_grouped = (
+        _ip_df
+        .group_by("ip")
+        .agg([
+            pl.count().alias("count"),
+            pl.col("domain").alias("domains")
+        ])
+        .sort("count", descending=True)
+    )
 
-    # _ip_grouped
+    def save_ip_mappings(df):
+        conn = get_connection()
+        for row in df.iter_rows(named=True):                                
+            conn.execute("""  
+                INSERT OR REPLACE INTO domain_ips (domain, ip)                                       
+                VALUES (?, ?)                        
+            """, (row['domain'], row['ip']))                                           
+        conn.commit()                                        
+        conn.close()            
+        print(f"Saved {len(df)} domain IPs")                                              
+
+    # save_ip_mappings(_ip_df)
+
+    _ip_grouped
     return
 
 

@@ -94,10 +94,145 @@ def migration_003_add_discovered_via():
     print("Migration complete")
 
 
+def migration_004_add_last_probed_id():
+    """
+    Add last_probed_id column to track progress for resumable discovery.
+    Executed: 2026-01-28
+    """
+    conn = get_connection()
+
+    cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
+    columns = {row[1] for row in cursor.fetchall()}
+
+    if 'last_probed_id' not in columns:
+        conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN last_probed_id INTEGER")
+        print("Added last_probed_id column")
+    else:
+        print("Column last_probed_id already exists")
+
+    conn.commit()
+    conn.close()
+    print("Migration complete")
+
+
+def migration_005_add_domain_ips():
+    """
+    Add domain_ips table to track IP addresses of domains.
+    Domains on the same IP likely share rate limits.
+    Executed: 2026-01-28
+    """
+    conn = get_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS domain_ips (
+            domain TEXT PRIMARY KEY,
+            ip TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    print("Created domain_ips table")
+
+    conn.commit()
+    conn.close()
+    print("Migration complete")
+
+
+def migration_006_add_ips_table():
+    """
+    Add ips table to store analysis/comments about IP clusters.
+    Executed: 2026-01-28
+    """
+    conn = get_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS ips (
+            ip TEXT PRIMARY KEY,
+            comment TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    print("Created ips table")
+
+    # Populate with initial analysis
+    ip_analysis = [
+        ("13.236.132.89", "Likely AWS Sydney (ap-southeast-2) - 10 domains"),
+        ("51.163.163.168", "Likely Azure Europe - part of 51.163.163.x cluster (~27 domains total)"),
+        ("51.163.163.169", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("51.163.163.136", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("51.163.163.173", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("51.163.163.163", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("51.163.163.159", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("51.163.163.156", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("51.163.163.157", "Likely Azure Europe - part of 51.163.163.x cluster"),
+        ("74.217.56.173", "Likely US - part of 74.217.56.x cluster (~18 domains total)"),
+        ("74.217.56.210", "Likely US - part of 74.217.56.x cluster"),
+        ("74.217.56.218", "Likely US - part of 74.217.56.x cluster"),
+        ("74.217.56.219", "Likely US - part of 74.217.56.x cluster"),
+        ("74.217.56.201", "Likely US - part of 74.217.56.x cluster"),
+        ("74.217.56.223", "Likely US - part of 74.217.56.x cluster"),
+        ("209.137.158.201", "Likely US - part of 209.137.158.x cluster (~20 domains total)"),
+        ("209.137.158.226", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.139", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.205", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.211", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.135", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.146", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.195", "Likely US - part of 209.137.158.x cluster"),
+        ("209.137.158.132", "Likely US - part of 209.137.158.x cluster"),
+        ("18.168.66.124", "Likely AWS London (eu-west-2) - 5 domains"),
+        ("18.141.64.255", "Likely AWS Singapore (ap-southeast-1) - 5 domains"),
+        ("95.172.66.165", "Likely Europe - part of 95.172.66.x cluster"),
+        ("95.172.66.222", "Likely Europe - part of 95.172.66.x cluster"),
+        ("95.172.66.166", "Likely Europe - part of 95.172.66.x cluster"),
+    ]
+
+    for ip, comment in ip_analysis:
+        conn.execute("""
+            INSERT OR IGNORE INTO ips (ip, comment) VALUES (?, ?)
+        """, (ip, comment))
+
+    print(f"Inserted {len(ip_analysis)} IP analyses")
+
+    conn.commit()
+    conn.close()
+    print("Migration complete")
+
+
+def migration_007_rename_description_column():
+    """
+    Rename description to xml_feed_description in avature_job_details.
+    The actual description will come from raw_html later.
+    Executed: 2026-01-28
+    """
+    conn = get_connection()
+
+    cursor = conn.execute("PRAGMA table_info(avature_job_details)")
+    columns = {row[1] for row in cursor.fetchall()}
+
+    if 'description' in columns:
+        conn.execute("""
+            ALTER TABLE avature_job_details
+            RENAME COLUMN description TO xml_feed_description
+        """)
+        print("Renamed description -> xml_feed_description")
+    elif 'xml_feed_description' in columns:
+        print("Column already named xml_feed_description, skipping")
+    else:
+        print("Neither column exists, skipping")
+
+    conn.commit()
+    conn.close()
+    print("Migration complete")
+
+
 MIGRATIONS = {
     "001_add_skip_columns": migration_001_add_skip_columns,
     "002_add_jobs_discovery_completed_at": migration_002_add_jobs_discovery_completed_at,
     "003_add_discovered_via": migration_003_add_discovered_via,
+    "004_add_last_probed_id": migration_004_add_last_probed_id,
+    "005_add_domain_ips": migration_005_add_domain_ips,
+    "006_add_ips_table": migration_006_add_ips_table,
+    "007_rename_description_column": migration_007_rename_description_column,
 }
 
 
