@@ -63,8 +63,9 @@ def _(mo):
     The funnel is as follows for a specific case (e.g. `/careers/SearchJobs/feed/`):
     1. Enumerate domains
     2. Check the existence of a career site with job listings on it
-    3. Scrape the individual job postings
-    4. See what is left from the domain enumeration and invent a new case (and perhaps a new model, if needed)
+    3. Scrape all the `JobDetail` URLs via a linear scan through the XML feed
+    4. Scrape the individual job postings
+    5. See what is left from the domain enumeration and invent a new case (and perhaps a new model, if needed)
 
     You'll see many of these steps back as subsections in this notebook.
 
@@ -76,7 +77,14 @@ def _(mo):
 
     Finding career sites has been mainly done by scanning for the standard RSS feed which is visible in `url = f"https://{domain}/careers/SearchJobs/feed/"` in `find_career_sites.py`. Why did I go this route? RSS is meant to be consumed! So there are very few protections against it.
 
-    ## Scraping The Job Listings
+    ## Scrape all the `JobDetail` URLs
+    There are other ways to do this but I really *really* fell down the rabbit hole of trying to make it work via the XML feed. I don't know why, maybe because I didn't want to deal with JavaScript enabled sites that would, probably, be secured way better than the XML feed. Call it a "hacker's intuition" because that's really what it is. I once wrote a literature review on when intuition could be trusted versus not (long story short: if you have a lot of experience in a topic), and I do have some experience in it. I'd call my intuition therefore somewhat trustworthy. But also, trying to make it work this way was just pure fun. And since this assignment has no financial compensation to it, that counts for a lot, haha.
+
+    I'm also learning a lot of new things from this specific part since I already need to think about how to circumvent simple rate limits. While I've scraped things before in my life, I never scraped at any sizable scale. Well... wait, when I did, I had months of time, I didn't need it all at once. Now I need it all at once, so I'm learning new things. I'm investing quite some time into getting this part right, so I can take the lessons about rate limits to scraping individual job postings.
+
+    I'm having a lot of fun with it. This is the first time I've ever scraped at scale. The lessons are useful, especially the VPN rotation things. I held off doing that for a long time as I first didn't want to go that route but I saw it was inevitable and would make my life a lot easier.
+
+    ## Scraping The Individual Job Postings
     To be continued.
 
     **Footnotes**

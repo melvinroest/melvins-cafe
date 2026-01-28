@@ -77,6 +77,20 @@ def _init_db():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
         """)
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS scrape_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            domain TEXT NOT NULL,
+            ip TEXT,
+            vpn_config TEXT,
+            started_at TEXT,
+            ended_at TEXT,
+            requests_made INTEGER,
+            jobs_found INTEGER,
+            outcome TEXT
+        )
+        """)
     conn.commit()
 
     conn.close()

@@ -225,6 +225,33 @@ def migration_007_rename_description_column():
     print("Migration complete")
 
 
+def migration_008_add_scrape_sessions():
+    """
+    Add scrape_sessions table to track VPN usage per domain.
+    Executed: 2026-01-28
+    """
+    conn = get_connection()
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS scrape_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            domain TEXT NOT NULL,
+            ip TEXT,
+            vpn_config TEXT,
+            started_at TEXT,
+            ended_at TEXT,
+            requests_made INTEGER,
+            jobs_found INTEGER,
+            outcome TEXT
+        )
+    """)
+    print("Created scrape_sessions table")
+
+    conn.commit()
+    conn.close()
+    print("Migration complete")
+
+
 MIGRATIONS = {
     "001_add_skip_columns": migration_001_add_skip_columns,
     "002_add_jobs_discovery_completed_at": migration_002_add_jobs_discovery_completed_at,
@@ -233,6 +260,7 @@ MIGRATIONS = {
     "005_add_domain_ips": migration_005_add_domain_ips,
     "006_add_ips_table": migration_006_add_ips_table,
     "007_rename_description_column": migration_007_rename_description_column,
+    "008_add_scrape_sessions": migration_008_add_scrape_sessions,
 }
 
 
