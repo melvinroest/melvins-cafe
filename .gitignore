@@ -4,3 +4,4 @@ __pycache__
 .DS_Store
 notes/
 datalake/urls.txt
+logs/
