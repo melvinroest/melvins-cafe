@@ -2,11 +2,18 @@
 """
 VPN Diagnostics Script
 Tests each VPN config for connectivity and DNS resolution.
+
+Run from project root: python src/vpn/test_vpn.py
 """
 
 import sys
 import time
 import logging
+from pathlib import Path
+
+# Add src/ to path so imports work when running this script directly
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import requests
 from vpn import vpn_client
 

@@ -52,7 +52,7 @@ class RSSMetadata(TypedDict, total=False):
     item: list[JobReference] | JobReference  # Single item or list        
     lastBuildDate: str 
 
-type RSSData = tuple[list[JobReference] | JobReference, RSSMetadata] | tuple[None, None]
+type RSSData = tuple[list[JobReference], RSSMetadata] | tuple[None, None]
 type JobDetailUrl = str
 type JobId = int
 

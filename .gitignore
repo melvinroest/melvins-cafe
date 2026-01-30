@@ -7,4 +7,4 @@ datalake/urls.txt
 logs/
 docs/
 *.db
-callgraph/
+__callgraph__/

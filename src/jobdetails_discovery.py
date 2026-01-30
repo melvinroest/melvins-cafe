@@ -6,75 +6,21 @@ import random
 import signal
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import requests
-import threading
 import polars as pl
 from contextlib import contextmanager
 from db import get_connection, q
 from xml_parser import parse_xml_feed
 from vpn import vpn_client, RotationCoordinator, VPN_ROTATION_THRESHOLD, cooldown_tracker
 from logging_utils import setup_logging
+from http_client import create_tracked_session, request_tracker
 
-HEADERS = {
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Accept-Language": "en-US,en;q=0.9"
-}
+# NOTE: Not implementing a burst feature where I scrape 5000 jobDetails URLs with multiple VPN configs at once.
+# The reason I'm skipping that, eventhough it would be handy, is because I want to put more time into programming
+# scraping the actual vacancy. Also, scraping this way takes a few hours and I can do something else in the meantime.
 
 BATCH_SIZE = 20
 REQUEST_DELAY = 0.1  # seconds between requests
 MAX_PARALLEL_DOMAINS = 20  # number of domains to process in parallel
-
-# Request rate tracking
-_request_count = 0
-_request_lock = threading.Lock()
-_start_time = None
-_vpn_rotation_needed = False
-
-
-def log_request():
-    """Increment request counter."""
-    global _request_count, _start_time
-    with _request_lock:
-        if _start_time is None:
-            _start_time = time.time()
-        _request_count += 1
-
-
-def get_request_stats():
-    """Get current request rate stats."""
-    with _request_lock:
-        if _start_time is None:
-            return 0, 0.0
-        elapsed = time.time() - _start_time
-        rate = _request_count / elapsed if elapsed > 0 else 0
-        return _request_count, rate
-
-
-def reset_request_stats():
-    """Reset request counter."""
-    global _request_count, _start_time, _vpn_rotation_needed
-    with _request_lock:
-        _request_count = 0
-        _start_time = None
-        _vpn_rotation_needed = False
-
-
-def get_request_count():
-    """Get current request count."""
-    with _request_lock:
-        return _request_count
-
-
-def create_session(domain):
-    """Create a session with cookies from hitting /careers first."""
-    session = requests.Session()
-    session.headers.update(HEADERS)
-    try:
-        session.get(f"https://{domain}/careers", timeout=10)
-    except Exception:
-        pass  # Continue anyway, some domains don't need cookies
-    return session
 
 
 def parse_jobs_from_response(domain, text):
@@ -84,9 +30,6 @@ def parse_jobs_from_response(domain, text):
         return []
 
     items, _ = result
-    if isinstance(items, dict):
-        items = [items]
-
     jobs = []
     for item in items:
         # Prefer guid['#text'] (permalink) over link
@@ -198,13 +141,9 @@ def get_domain_ip(domain):
     return None
 
 
-def fetch_default_feed(session, domain, feed_url, request_logger=None):
-    """Fetch the default feed. Returns (jobs, is_complete)."""
+def fetch_default_feed(session, domain, feed_url):
+    """Fetch the default feed. Returns (jobs, is_complete). Tracking is automatic via TrackedSession."""
     try:
-        if request_logger:
-            request_logger()
-        else:
-            log_request()
         r = session.get(feed_url, timeout=10)
         if r.status_code != 200:
             print(f"  {domain}: HTTP {r.status_code}")
@@ -236,9 +175,9 @@ def generate_id_batches(search_min, search_max, batch_size=BATCH_SIZE):
         yield list(range(start, end + 1))
 
 
-def probe_id_batch(session, domain, id_batch, request_logger=None):
+def probe_id_batch(session, domain, id_batch):
     """
-    Probe a batch of IDs using boolean OR syntax.
+    Probe a batch of IDs using boolean OR syntax. Tracking is automatic via TrackedSession.
 
     Uses Lucene-style query: "123" OR "124" OR "125"
     - Quoted IDs for exact matching
@@ -250,10 +189,6 @@ def probe_id_batch(session, domain, id_batch, request_logger=None):
     url = f'https://{domain}/careers/SearchJobs/"{id_string}"/feed/'
 
     try:
-        if request_logger:
-            request_logger()
-        else:
-            log_request()
         r = session.get(url, timeout=10)
         if r.status_code != 200:
             return [], r.status_code
@@ -283,14 +218,12 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
     - Marks VPN as burned on 406 errors
     """
     conn = get_connection()
-    session = create_session(domain)
+    session = create_tracked_session(domain)
 
-    def do_log_request():
-        """Log request to both global counter and coordinator if present."""
-        log_request()
+    def notify_coordinator():
+        """Notify coordinator of a request (for VPN rotation tracking)."""
         if coordinator and worker_id is not None:
-            return coordinator.log_request(worker_id)
-        return None
+            coordinator.log_request(worker_id)
 
     def check_halt_needed():
         """Check if we should halt for VPN rotation."""
@@ -299,7 +232,8 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
         return False
 
     # First, try default feed to get initial jobs
-    jobs, is_actually_complete = fetch_default_feed(session, domain, feed_url, request_logger=do_log_request)
+    jobs, is_actually_complete = fetch_default_feed(session, domain, feed_url)
+    notify_coordinator()
 
     if is_actually_complete:
         # Fewer than 20 jobs, we got them all
@@ -358,7 +292,7 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
             print(f"  {domain}: Hit {VPN_ROTATION_THRESHOLD} requests, waiting for VPN rotation...")
             coordinator.halt_and_wait(worker_id, reason="request_limit")
             # After rotation, recreate session (new IP means new cookies needed)
-            session = create_session(domain)
+            session = create_tracked_session(domain)
 
         # Retry loop for this batch
         blocked_retries = 0
@@ -370,7 +304,8 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
                 conn.close()
                 return {"jobs_found": total_found, "outcome": "shutdown"}
 
-            jobs, status = probe_id_batch(session, domain, id_batch, request_logger=do_log_request)
+            jobs, status = probe_id_batch(session, domain, id_batch)
+            notify_coordinator()
 
             if status == 200:
                 break
@@ -386,7 +321,7 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
                 print(f"  {domain}: HTTP {status}, halting for VPN rotation...")
                 coordinator.halt_and_wait(worker_id, reason=f"http_{status}")
                 # After rotation, recreate session and retry
-                session = create_session(domain)
+                session = create_tracked_session(domain)
                 blocked_retries = 0  # Reset retries after VPN rotation
                 continue
 
@@ -606,11 +541,11 @@ def print_batch_stats(rows, title, verbose=False):
         return
     stats_df = stats_df.sort("remaining_batches", descending=True)
     print(f"\n{title}")
-    if verbose:
-        with polars_full_display():
+    with polars_full_display():
+        if verbose:
             print(stats_df)
-    else:
-        print(stats_df.select(["domain", "remaining_batches"]))
+        else:
+            print(stats_df.select(["domain", "remaining_batches"]))
 
 
 def run_parallel_with_rotation(rows, vpn_configs):
