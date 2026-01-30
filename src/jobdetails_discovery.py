@@ -1,4 +1,3 @@
-import json
 import time
 import math
 import sys
@@ -9,6 +8,14 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import polars as pl
 from contextlib import contextmanager
 from db import get_connection, q
+from queries.domains import (
+    fetch_incomplete_domains_df,
+    get_last_probed_id,
+    mark_discovery_complete,
+    update_last_probed_id,
+)
+from queries.jobs import save_jobs
+from queries.sessions import log_scrape_session
 from xml_parser import parse_xml_feed
 from vpn import vpn_client, RotationCoordinator, VPN_ROTATION_THRESHOLD, cooldown_tracker
 from logging_utils import setup_logging
@@ -52,93 +59,6 @@ def parse_jobs_from_response(domain, text):
         })
 
     return jobs
-
-
-def save_jobs(conn, jobs, source_url):
-    """Save jobs to database with source URL tracking. Returns count of new jobs inserted."""
-    if not jobs:
-        return 0
-
-    cursor = conn.cursor()
-    inserted = 0
-
-    for job in jobs:
-        # Try to insert new row
-        cursor.execute("""
-            INSERT OR IGNORE INTO avature_job_details
-            (domain, job_id, job_url, title, xml_feed_description, pub_date, discovered_via)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (job['domain'], job['job_id'], job['job_url'],
-              job['title'], job['xml_feed_description'], job['pub_date'],
-              json.dumps([source_url])))
-
-        if cursor.rowcount > 0:
-            inserted += 1
-        else:
-            # Row exists, merge source_url into discovered_via set
-            cursor.execute("""
-                SELECT discovered_via FROM avature_job_details
-                WHERE domain = ? AND job_id = ?
-            """, (job['domain'], job['job_id']))
-            row = cursor.fetchone()
-
-            existing = set(json.loads(row[0])) if row and row[0] else set()
-            existing.add(source_url)
-
-            cursor.execute("""
-                UPDATE avature_job_details
-                SET discovered_via = ?
-                WHERE domain = ? AND job_id = ?
-            """, (json.dumps(sorted(existing)), job['domain'], job['job_id']))
-
-    conn.commit()
-    return inserted
-
-
-def mark_discovery_complete(conn, domain):
-    """Mark a domain's job discovery as complete and clear progress."""
-    conn.execute("""
-        UPDATE avature_domains_xml_stats
-        SET jobs_discovery_completed_at = ?, last_probed_id = NULL
-        WHERE domain = ?
-    """, (datetime.now().isoformat(), domain))
-    conn.commit()
-
-
-def get_last_probed_id(conn, domain):
-    """Get the last probed ID for resuming discovery."""
-    cursor = conn.execute("""
-        SELECT last_probed_id FROM avature_domains_xml_stats WHERE domain = ?
-    """, (domain,))
-    row = cursor.fetchone()
-    return row[0] if row and row[0] else None
-
-
-def update_last_probed_id(conn, domain, last_id):
-    """Update the last probed ID for a domain."""
-    conn.execute("""
-        UPDATE avature_domains_xml_stats SET last_probed_id = ? WHERE domain = ?
-    """, (last_id, domain))
-    conn.commit()
-
-
-def log_scrape_session(domain, ip, vpn_config, started_at, ended_at, requests_made, jobs_found, outcome):
-    """Log a scrape session to the database."""
-    conn = get_connection()
-    conn.execute("""
-        INSERT INTO scrape_sessions (domain, ip, vpn_config, started_at, ended_at, requests_made, jobs_found, outcome)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    """, (domain, ip, vpn_config, started_at, ended_at, requests_made, jobs_found, outcome))
-    conn.commit()
-    conn.close()
-
-
-def get_domain_ip(domain):
-    """Get the IP for a domain from domain_ips table."""
-    result = q(f"SELECT ip FROM domain_ips WHERE domain = '{domain}'")
-    if len(result) > 0:
-        return result['ip'][0]
-    return None
 
 
 def fetch_default_feed(session, domain, feed_url):
@@ -466,25 +386,6 @@ def polars_full_display():
         yield
 
 
-def fetch_incomplete_domains_df():
-    """Fetch incomplete domains ordered by remaining work."""
-    return q("""
-        SELECT s.domain, s.feed_url, s.est_min_id, s.est_max_id, s.address_space, s.last_probed_id,
-            d.ip,
-            CASE
-                WHEN s.last_probed_id IS NOT NULL THEN s.est_max_id - s.last_probed_id
-                ELSE s.address_space
-            END AS remaining_work
-        FROM avature_domains_xml_stats s
-        LEFT JOIN domain_ips d ON s.domain = d.domain
-        WHERE s.is_complete = 0
-          AND s.skip = 0
-          AND s.canonical_domain = s.domain
-          AND s.jobs_discovery_completed_at IS NULL
-        ORDER BY remaining_work ASC
-    """)
-
-
 def select_incomplete_rows(domains_df, limit, strategy):
     """Select rows for the next batch based on strategy."""
     if strategy == "smallest-per-ip":
@@ -726,110 +627,125 @@ def discover_with_vpn_rotation():
 
 
 if __name__ == "__main__":
-    setup_logging()
+    def jobdetails_discovery_start_program(): 
+        setup_logging()
 
-    # Check for --seq flag (sequential mode, only for complete command)
-    sequential = "--seq" in sys.argv
-    if sequential:
-        sys.argv.remove("--seq")
+        # Check for --seq flag (sequential mode, only for complete command)
+        sequential = "--seq" in sys.argv
+        if sequential:
+            sys.argv.remove("--seq")
 
-    # Check for --smallest flag (ignore IP clustering)
-    use_smallest = "--smallest" in sys.argv
-    if use_smallest:
-        sys.argv.remove("--smallest")
-    strategy = "smallest" if use_smallest else "smallest-per-ip"
+        # Check for --smallest flag (ignore IP clustering)
+        use_smallest = "--smallest" in sys.argv
+        if use_smallest:
+            sys.argv.remove("--smallest")
+        strategy = "smallest" if use_smallest else "smallest-per-ip"
 
-    # Check for --single-batch-mode flag (self-documenting, this is the default for incomplete)
-    if "--single-batch-mode" in sys.argv:
-        sys.argv.remove("--single-batch-mode")
-    # Check for --verbose flag (show full batch stats)
-    verbose = "--verbose" in sys.argv
-    if verbose:
-        sys.argv.remove("--verbose")
+        # Check for --single-batch-mode flag (self-documenting, this is the default for incomplete)
+        if "--single-batch-mode" in sys.argv:
+            sys.argv.remove("--single-batch-mode")
+        # Check for --verbose flag (show full batch stats)
+        verbose = "--verbose" in sys.argv
+        if verbose:
+            sys.argv.remove("--verbose")
 
-    if len(sys.argv) > 1:
-        cmd = sys.argv[1]
+        if len(sys.argv) > 1:
+            cmd = sys.argv[1]
 
-        if cmd == "complete":
-            limit = int(sys.argv[2]) if len(sys.argv) > 2 else None
-            discover_complete_domains(limit=limit, parallel=not sequential)
+            if cmd == "complete":
+                limit = int(sys.argv[2]) if len(sys.argv) > 2 else None
+                discover_complete_domains(limit=limit, parallel=not sequential)
 
-        elif cmd == "incomplete":
-            limit = int(sys.argv[2]) if len(sys.argv) > 2 else BATCH_SIZE
-            discover_incomplete_domains(limit=limit, strategy=strategy, verbose=verbose)
+            elif cmd == "incomplete":
+                limit = int(sys.argv[2]) if len(sys.argv) > 2 else BATCH_SIZE
+                discover_incomplete_domains(limit=limit, strategy=strategy, verbose=verbose)
 
-        elif cmd == "domain":
-            if len(sys.argv) < 3:
-                print("Usage: python jobdetails_discovery.py domain <domain_name>")
-                sys.exit(1)
-            domain_name = sys.argv[2]
-            row = q(f"""
-                SELECT domain, feed_url, est_min_id, est_max_id
-                FROM avature_domains_xml_stats
-                WHERE domain = '{domain_name}'
-            """)
-            if len(row) == 0:
-                print(f"Domain not found: {domain_name}")
-                sys.exit(1)
-            r = row.row(0, named=True)
-            discover_domain(r['domain'], r['feed_url'], r['est_min_id'], r['est_max_id'])
+            elif cmd == "domain":
+                if len(sys.argv) < 3:
+                    print("Usage: python jobdetails_discovery.py domain <domain_name>")
+                    sys.exit(1)
+                domain_name = sys.argv[2]
+                row = q(f"""
+                    SELECT domain, feed_url, est_min_id, est_max_id
+                    FROM avature_domains_xml_stats
+                    WHERE domain = '{domain_name}'
+                """)
+                if len(row) == 0:
+                    print(f"Domain not found: {domain_name}")
+                    sys.exit(1)
+                r = row.row(0, named=True)
+                discover_domain(r['domain'], r['feed_url'], r['est_min_id'], r['est_max_id'])
 
-        elif cmd == "auto":
-            discover_with_vpn_rotation()
+            elif cmd == "auto":
+                discover_with_vpn_rotation()
 
-        elif cmd == "status":
-            # Show how many companies are left to scrape
-            stats = q("""
-                SELECT
-                    COUNT(*) as total,
-                    SUM(CASE WHEN jobs_discovery_completed_at IS NOT NULL THEN 1 ELSE 0 END) as completed,
-                    SUM(CASE WHEN jobs_discovery_completed_at IS NULL AND last_probed_id IS NOT NULL THEN 1 ELSE 0 END) as in_progress,
-                    SUM(CASE WHEN jobs_discovery_completed_at IS NULL AND last_probed_id IS NULL THEN 1 ELSE 0 END) as not_started,
-                    SUM(CASE WHEN skip = 1 THEN 1 ELSE 0 END) as skipped
-                FROM avature_domains_xml_stats
-                WHERE canonical_domain = domain
-            """)
-            row = stats.row(0, named=True)
-            remaining = row['in_progress'] + row['not_started'] - row['skipped']
+            elif cmd == "status":
+                # Show how many companies are left to scrape
+                stats = q("""
+                    SELECT
+                        COUNT(*) as total,
+                        SUM(CASE WHEN jobs_discovery_completed_at IS NOT NULL THEN 1 ELSE 0 END) as completed,
+                        SUM(CASE WHEN jobs_discovery_completed_at IS NULL AND last_probed_id IS NOT NULL THEN 1 ELSE 0 END) as in_progress,
+                        SUM(CASE WHEN jobs_discovery_completed_at IS NULL AND last_probed_id IS NULL THEN 1 ELSE 0 END) as not_started,
+                        SUM(CASE WHEN skip = 1 THEN 1 ELSE 0 END) as skipped
+                    FROM avature_domains_xml_stats
+                    WHERE canonical_domain = domain
+                """)
+                row = stats.row(0, named=True)
+                remaining = row['in_progress'] + row['not_started'] - row['skipped']
 
-            print(f"Domain Discovery Status:")
-            print(f"  Total domains:    {row['total']}")
-            print(f"  Completed:        {row['completed']}")
-            print(f"  In progress:      {row['in_progress']} (partially scraped)")
-            print(f"  Not started:      {row['not_started']}")
-            print(f"  Skipped:          {row['skipped']}")
-            print(f"  ─────────────────────")
-            print(f"  Remaining:        {remaining}")
+                print(f"Domain Discovery Status:")
+                print(f"  Total domains:    {row['total']}")
+                print(f"  Completed:        {row['completed']}")
+                print(f"  In progress:      {row['in_progress']} (partially scraped)")
+                print(f"  Not started:      {row['not_started']}")
+                print(f"  Skipped:          {row['skipped']}")
+                print(f"  ─────────────────────")
+                print(f"  Remaining:        {remaining}")
 
-            # Show batches estimate
-            remaining_df = q("""
-                SELECT
-                    domain,
-                    CASE
-                        WHEN last_probed_id IS NOT NULL THEN est_max_id - last_probed_id
-                        ELSE address_space
-                    END AS remaining_ids
-                FROM avature_domains_xml_stats
-                WHERE canonical_domain = domain
-                  AND skip = 0
-                  AND jobs_discovery_completed_at IS NULL
-            """)
-            if len(remaining_df) > 0:
-                total_remaining_ids = remaining_df['remaining_ids'].sum()
-                est_batches = total_remaining_ids // BATCH_SIZE
-                print(f"\n  Est. batches remaining: ~{est_batches:,}")
-                print(f"  Est. requests remaining: ~{est_batches:,} (1 per batch)")
+                # Show batches estimate
+                remaining_df = q("""
+                    SELECT
+                        domain,
+                        CASE
+                            WHEN last_probed_id IS NOT NULL THEN est_max_id - last_probed_id
+                            ELSE address_space
+                        END AS remaining_ids
+                    FROM avature_domains_xml_stats
+                    WHERE canonical_domain = domain
+                    AND skip = 0
+                    AND jobs_discovery_completed_at IS NULL
+                """)
+                if len(remaining_df) > 0:
+                    total_remaining_ids = remaining_df['remaining_ids'].sum()
+                    est_batches = total_remaining_ids // BATCH_SIZE
+                    print(f"\n  Est. batches remaining: ~{est_batches:,}")
+                    print(f"  Est. requests remaining: ~{est_batches:,} (1 per batch)")
 
-            # Show next batch plan (dry run)
-            domains_df = fetch_incomplete_domains_df()
-            if len(domains_df) > 0:
-                batch_limit = MAX_PARALLEL_DOMAINS
-                rows, selection_msg = select_incomplete_rows(domains_df, batch_limit, strategy)
-                print(f"\nNext batch (dry run): {selection_msg}")
-                print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=verbose)
+                # Show next batch plan (dry run)
+                domains_df = fetch_incomplete_domains_df()
+                if len(domains_df) > 0:
+                    batch_limit = MAX_PARALLEL_DOMAINS
+                    rows, selection_msg = select_incomplete_rows(domains_df, batch_limit, strategy)
+                    print(f"\nNext batch (dry run): {selection_msg}")
+                    print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=verbose)
+
+            else:
+                print(f"Unknown command: {cmd}")
+                print("Usage:")
+                print("  python jobdetails_discovery.py status                 # Show remaining work")
+                print("  python jobdetails_discovery.py complete [N] [--seq]   # Process complete domains (< 20 jobs)")
+                print("  python jobdetails_discovery.py incomplete [N]         # Process N incomplete domains (single batch)")
+                print("  python jobdetails_discovery.py domain <name>          # Process single domain (no VPN rotation)")
+                print("  python jobdetails_discovery.py auto                   # Process ALL domains until done")
+                print("")
+                print("Options:")
+                print("  --seq              Run sequentially (complete command only)")
+                print("  --smallest         Pick N smallest domains regardless of IP (default: 1 per unique IP)")
+                print("  --single-batch-mode  Self-documenting flag (default for incomplete)")
+                print("  --verbose          Show full batch stats tables")
 
         else:
-            print(f"Unknown command: {cmd}")
             print("Usage:")
             print("  python jobdetails_discovery.py status                 # Show remaining work")
             print("  python jobdetails_discovery.py complete [N] [--seq]   # Process complete domains (< 20 jobs)")
@@ -843,16 +759,5 @@ if __name__ == "__main__":
             print("  --single-batch-mode  Self-documenting flag (default for incomplete)")
             print("  --verbose          Show full batch stats tables")
 
-    else:
-        print("Usage:")
-        print("  python jobdetails_discovery.py status                 # Show remaining work")
-        print("  python jobdetails_discovery.py complete [N] [--seq]   # Process complete domains (< 20 jobs)")
-        print("  python jobdetails_discovery.py incomplete [N]         # Process N incomplete domains (single batch)")
-        print("  python jobdetails_discovery.py domain <name>          # Process single domain (no VPN rotation)")
-        print("  python jobdetails_discovery.py auto                   # Process ALL domains until done")
-        print("")
-        print("Options:")
-        print("  --seq              Run sequentially (complete command only)")
-        print("  --smallest         Pick N smallest domains regardless of IP (default: 1 per unique IP)")
-        print("  --single-batch-mode  Self-documenting flag (default for incomplete)")
-        print("  --verbose          Show full batch stats tables")
+
+jobdetails_discovery_start_program()
