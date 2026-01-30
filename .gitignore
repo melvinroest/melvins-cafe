@@ -6,3 +6,4 @@ notes/
 datalake/urls.txt
 logs/
 docs/
+*.db
