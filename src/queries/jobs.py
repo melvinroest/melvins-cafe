@@ -1,7 +1,7 @@
 import json
 
 
-def save_jobs(conn, jobs, source_url):
+def q_save_jobs(conn, jobs, source_url):
     """Save jobs to database with source URL tracking. Returns count of new jobs inserted."""
     if not jobs:
         return 0

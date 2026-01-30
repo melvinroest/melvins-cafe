@@ -37,11 +37,12 @@ An example of the XML we'd parse:
 # I added type hints here becaue I just could not read the code clearly without it
 # RSS Feed Item structure                                               
 class JobReference(TypedDict):                                           
-    """A single job posting from the RSS feed"""                        
-    title: str                                                          
-    description: str                                                    
-    guid: str | dict  # Can be string or dict with '#text' key
-    link: str                                                           
+    """A single job posting from the RSS feed"""
+    domain: str
+    id: int
+    url: str
+    title: str
+    xml_feed_description: str
     pubDate: NotRequired[str]  # Not always present
 
 class RSSMetadata(TypedDict, total=False):                               
@@ -74,15 +75,47 @@ def get_job_detail_urls(items: list[JobReference]) -> list[JobDetailUrl]:
     
     return urls
     
-        
+def get_job_id(url: str) -> JobId:
+    return int(url.rstrip('/').split('/')[-1])
+
+
 def get_vacancy_ids_from_xml_items(items: list[JobReference]) -> list[JobId]:
     """Extract vacancy IDs from parsed items"""    
     ids = []
     for item in items:
-        guid = item.get('guid', {})
-        url = guid.get('#text') if isinstance(guid, dict) else guid
+        url = item.get('guid', {}).get('#text')
         if url:
-            match = re.search(r'/(\d+)$', url) #match for something like /345345
-            if match:
-                ids.append(int(match.group(1)))
+            try: 
+                id = get_job_id(url)
+            except ValueError:
+                continue
+            ids.append(id)
     return ids
+
+def parse_job_from_item(domain, item) -> JobReference | None:
+    job_url = item.get('guid', {}).get('#text') or item.get('link') or item.get('guid')
+    if not job_url:
+        return
+    try:
+        job_id = get_job_id(job_url)
+    except ValueError:
+        return  # Skip if ID isn't numeric, we are only scraping numeric ideas
+
+    return {
+      "domain": domain,
+      "id": job_id,
+      "url": job_url,
+      "title": item.get('title'),
+      "xml_feed_description": item.get('description'),
+      'pub_date': item.get('pubDate')
+    }    
+
+def parse_jobs_from_response(domain, text) -> list[JobReference]:
+    """Parse job data from XML feed response."""
+    result = parse_xml_feed(text)
+    if not result:
+        return []
+
+    items, _ = result
+    job_references = [parse_job_from_item(domain, item) for item in items]
+    return job_references
