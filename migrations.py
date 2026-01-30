@@ -1,6 +1,6 @@
 # migrations.py
 """
-Database migrations for career_checks.db
+Database migrations for avature_jobs.db
 Run with: python migrations.py <migration_name>
 """
 from db import get_connection

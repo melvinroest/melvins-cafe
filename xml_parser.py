@@ -34,6 +34,7 @@ An example of the XML we'd parse:
 </rss>
 """
 
+# I added type hints here becaue I just could not read the code clearly without it
 # RSS Feed Item structure                                               
 class JobReference(TypedDict):                                           
     """A single job posting from the RSS feed"""                        

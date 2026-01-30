@@ -2,7 +2,7 @@
 import sqlite3
 import polars as pl
 
-DB_PATH = "career_checks.db"
+DB_PATH = "avature_jobs.db"
 
 def _init_db():
     conn = sqlite3.connect(DB_PATH)

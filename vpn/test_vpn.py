@@ -6,8 +6,12 @@ Tests each VPN config for connectivity and DNS resolution.
 
 import sys
 import time
+import logging
 import requests
-from vpn import vpn
+from vpn import vpn_client
+
+logging.basicConfig(level=logging.INFO, format='%(message)s')
+logger = logging.getLogger(__name__)
 
 TEST_DOMAINS = [
     "lenovo.avature.net",
@@ -27,12 +31,12 @@ def test_config(config):
     }
 
     # Try to connect
-    vpn.down()
+    vpn_client.down()
     time.sleep(1)
 
-    connected = vpn.up(config)
+    connected = vpn_client.up(config)
     if not connected:
-        print(f"  Failed to connect")
+        logger.error(f"  Failed to connect")
         return results
 
     results["connected"] = True
@@ -44,32 +48,32 @@ def test_config(config):
         try:
             r = requests.get(url, timeout=TIMEOUT)
             results["domains"][domain] = {"status": r.status_code, "error": None}
-            print(f"  {domain}: {r.status_code}")
+            logger.info(f"  {domain}: {r.status_code}")
         except requests.exceptions.SSLError as e:
             results["domains"][domain] = {"status": None, "error": "SSL_ERROR"}
-            print(f"  {domain}: SSL_ERROR")
+            logger.info(f"  {domain}: SSL_ERROR")
         except requests.exceptions.ConnectionError as e:
             if "NameResolutionError" in str(e) or "nodename" in str(e):
                 results["domains"][domain] = {"status": None, "error": "DNS_FAILED"}
-                print(f"  {domain}: DNS_FAILED")
+                logger.info(f"  {domain}: DNS_FAILED")
             else:
                 results["domains"][domain] = {"status": None, "error": "CONNECTION_ERROR"}
-                print(f"  {domain}: CONNECTION_ERROR")
+                logger.info(f"  {domain}: CONNECTION_ERROR")
         except requests.exceptions.Timeout:
             results["domains"][domain] = {"status": None, "error": "TIMEOUT"}
-            print(f"  {domain}: TIMEOUT")
+            logger.info(f"  {domain}: TIMEOUT")
         except Exception as e:
             results["domains"][domain] = {"status": None, "error": str(type(e).__name__)}
-            print(f"  {domain}: {type(e).__name__}")
+            logger.info(f"  {domain}: {type(e).__name__}")
 
     return results
 
 
 def diagnose_results(all_results):
     """Analyze results and print diagnosis."""
-    print("\n" + "=" * 60)
-    print("DIAGNOSIS")
-    print("=" * 60)
+    logger.info("\n" + "=" * 60)
+    logger.info("DIAGNOSIS")
+    logger.info("=" * 60)
 
     good_configs = []
     bad_configs = []
@@ -99,44 +103,44 @@ def diagnose_results(all_results):
             # Partial failures - might be geo-blocking
             good_configs.append(config)  # Still usable
 
-    print(f"\nGood configs ({len(good_configs)}):")
+    logger.info(f"\nGood configs ({len(good_configs)}):")
     for config in good_configs:
-        print(f"  ✓ {config}")
+        logger.info(f"  ✓ {config}")
 
-    print(f"\nBad configs ({len(bad_configs)}):")
+    logger.info(f"\nBad configs ({len(bad_configs)}):")
     for config, reason in bad_configs:
-        print(f"  ✗ {config} - {reason}")
+        logger.info(f"  ✗ {config} - {reason}")
 
     return good_configs, bad_configs
 
 
 def main():
-    configs = vpn.list_configs()
-    print(f"Found {len(configs)} VPN configs\n")
+    configs = vpn_client.list_configs()
+    logger.info(f"Found {len(configs)} VPN configs\n")
 
     # Check for specific config argument
     if len(sys.argv) > 1:
         target = sys.argv[1]
         matching = [c for c in configs if target in c]
         if not matching:
-            print(f"No config matching '{target}'")
+            logger.error(f"No config matching '{target}'")
             return 1
         configs = matching
-        print(f"Testing {len(configs)} matching config(s)\n")
+        logger.info(f"Testing {len(configs)} matching config(s)\n")
 
     all_results = []
 
     for i, config in enumerate(configs):
-        print(f"[{i+1}/{len(configs)}] Testing {config}...")
+        logger.info(f"[{i+1}/{len(configs)}] Testing {config}...")
         result = test_config(config)
         all_results.append(result)
-        print()
+        logger.info("")
 
-    vpn.down()
+    vpn_client.down()
 
     good, bad = diagnose_results(all_results)
 
-    print(f"\nSummary: {len(good)} good, {len(bad)} bad out of {len(configs)} tested")
+    logger.info(f"\nSummary: {len(good)} good, {len(bad)} bad out of {len(configs)} tested")
 
     return 0
 

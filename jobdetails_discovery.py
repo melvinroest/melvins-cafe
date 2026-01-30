@@ -3,16 +3,17 @@ import time
 import math
 import sys
 import random
+import signal
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 import threading
+import polars as pl
+from contextlib import contextmanager
 from db import get_connection, q
 from xml_parser import parse_xml_feed
-from vpn import vpn
+from vpn import vpn_client, RotationCoordinator, VPN_ROTATION_THRESHOLD, cooldown_tracker
 from logging_utils import setup_logging
-from rotation_coordinator import RotationCoordinator, VPN_ROTATION_THRESHOLD
-from vpn_cooldown import cooldown_tracker
 
 HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -266,7 +267,7 @@ def probe_id_batch(session, domain, id_batch, request_logger=None):
         return [], f"error:{e}"
 
 
-def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordinator=None, worker_id=None):
+def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordinator=None, worker_id=None, current_vpn_config=None, batch_ips=None):
     """
     Discover all jobs for a domain.
 
@@ -278,6 +279,8 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
     - Halts after 99 requests per VPN session
     - Halts when entering backoff (rate limited)
     - Resumes after VPN rotation
+    - Checks for shutdown requests (Ctrl+C)
+    - Marks VPN as burned on 406 errors
     """
     conn = get_connection()
     session = create_session(domain)
@@ -344,6 +347,12 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
     max_rate_limit_backoff = 600  # 10 minutes max
 
     for id_batch in generate_id_batches(resume_from, search_max):
+        # Check for shutdown request
+        if coordinator and coordinator.is_shutdown_requested():
+            print(f"  {domain}: Shutdown requested, stopping...")
+            conn.close()
+            return {"jobs_found": total_found, "outcome": "shutdown"}
+
         # Check if we should halt for VPN rotation before this batch
         if check_halt_needed():
             print(f"  {domain}: Hit {VPN_ROTATION_THRESHOLD} requests, waiting for VPN rotation...")
@@ -355,6 +364,12 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
         blocked_retries = 0
 
         while True:
+            # Check for shutdown request in retry loop
+            if coordinator and coordinator.is_shutdown_requested():
+                print(f"  {domain}: Shutdown requested, stopping...")
+                conn.close()
+                return {"jobs_found": total_found, "outcome": "shutdown"}
+
             jobs, status = probe_id_batch(session, domain, id_batch, request_logger=do_log_request)
 
             if status == 200:
@@ -362,6 +377,12 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
 
             # On any error, if we have a coordinator, halt and wait for VPN rotation
             if coordinator and worker_id is not None:
+                # Special handling for 406: mark VPN as burned
+                if status == 406 and current_vpn_config and batch_ips:
+                    config = current_vpn_config[0]
+                    print(f"  {domain}: HTTP 406 - marking VPN {config} as burned for 10 minutes...")
+                    cooldown_tracker.mark_burned(config, batch_ips)
+
                 print(f"  {domain}: HTTP {status}, halting for VPN rotation...")
                 coordinator.halt_and_wait(worker_id, reason=f"http_{status}")
                 # After rotation, recreate session and retry
@@ -378,7 +399,7 @@ def discover_domain(domain, feed_url, est_min_id=None, est_max_id=None, coordina
             elif status in (403, 406):
                 blocked_backoffs = [301, 601, 901]  # ~5, 10, 15 minutes for 403s and 406s
                 if blocked_retries >= 3:
-                    current_vpn = vpn.get_current() or "unknown"
+                    current_vpn = vpn_client.get_current() or "unknown"
                     print(f"  {domain}: HTTP {status} after 3 retries. VPN config: {current_vpn}")
                     print(f"  {domain}: Stopping - needs VPN rotation")
                     conn.close()
@@ -494,6 +515,104 @@ def select_smallest_per_ip(domains_df, limit):
     return selected
 
 
+_FULL_POLARS_CONFIG = pl.Config(
+    tbl_rows=-1,
+    tbl_cols=-1,
+    tbl_width_chars=200,
+    fmt_str_lengths=200,
+    apply_on_context_enter=True,
+)
+
+
+@contextmanager
+def polars_full_display():
+    """Ensure full DataFrame display while in context."""
+    with _FULL_POLARS_CONFIG:
+        yield
+
+
+def fetch_incomplete_domains_df():
+    """Fetch incomplete domains ordered by remaining work."""
+    return q("""
+        SELECT s.domain, s.feed_url, s.est_min_id, s.est_max_id, s.address_space, s.last_probed_id,
+            d.ip,
+            CASE
+                WHEN s.last_probed_id IS NOT NULL THEN s.est_max_id - s.last_probed_id
+                ELSE s.address_space
+            END AS remaining_work
+        FROM avature_domains_xml_stats s
+        LEFT JOIN domain_ips d ON s.domain = d.domain
+        WHERE s.is_complete = 0
+          AND s.skip = 0
+          AND s.canonical_domain = s.domain
+          AND s.jobs_discovery_completed_at IS NULL
+        ORDER BY remaining_work ASC
+    """)
+
+
+def select_incomplete_rows(domains_df, limit, strategy):
+    """Select rows for the next batch based on strategy."""
+    if strategy == "smallest-per-ip":
+        rows = select_smallest_per_ip(domains_df, limit)
+        unique_ips = len(set(r.get('ip') for r in rows if r.get('ip')))
+        selection_msg = f"Selected {len(rows)} incomplete domains ({unique_ips} unique IPs, smallest-per-ip)"
+    else:  # "smallest"
+        rows = list(domains_df.head(limit).iter_rows(named=True))
+        selection_msg = f"Selected {len(rows)} incomplete domains (smallest first, ignoring IP clustering)"
+    return rows, selection_msg
+
+
+def build_batch_stats_df(rows):
+    """Build a Polars DataFrame with batch statistics for selected rows."""
+    stats = []
+    for row in rows:
+        est_min_id = row['est_min_id']
+        est_max_id = row['est_max_id']
+        search_min, search_max = calculate_search_range(est_min_id, est_max_id)
+
+        last_probed = row.get('last_probed_id')
+        if last_probed and last_probed >= search_min:
+            resume_from = last_probed + 1
+            batches_skipped = math.ceil((resume_from - search_min) / BATCH_SIZE)
+        else:
+            resume_from = search_min
+            batches_skipped = 0
+
+        if resume_from > search_max:
+            remaining_batches = 0
+        else:
+            remaining_batches = math.ceil((search_max - resume_from + 1) / BATCH_SIZE)
+
+        stats.append({
+            "domain": row['domain'],
+            "ip": row.get('ip'),
+            "est_min_id": est_min_id,
+            "est_max_id": est_max_id,
+            "search_min": search_min,
+            "search_max": search_max,
+            "last_probed_id": last_probed,
+            "resume_from": resume_from,
+            "batches_skipped": batches_skipped,
+            "remaining_batches": remaining_batches,
+        })
+
+    return pl.DataFrame(stats) if stats else pl.DataFrame([])
+
+
+def print_batch_stats(rows, title, verbose=False):
+    """Print batch stats as a Polars DataFrame sorted by remaining batches."""
+    stats_df = build_batch_stats_df(rows)
+    if stats_df.is_empty():
+        return
+    stats_df = stats_df.sort("remaining_batches", descending=True)
+    print(f"\n{title}")
+    if verbose:
+        with polars_full_display():
+            print(stats_df)
+    else:
+        print(stats_df.select(["domain", "remaining_batches"]))
+
+
 def run_parallel_with_rotation(rows, vpn_configs):
     """
     Run discovery for multiple domains in parallel with coordinated VPN rotation.
@@ -522,7 +641,7 @@ def run_parallel_with_rotation(rows, vpn_configs):
 
     def rotate_vpn():
         """Rotate to next VPN config, respecting cooldown."""
-        vpn.down()
+        vpn_client.down()
 
         # Get next available config (waits if all on cooldown)
         config = cooldown_tracker.wait_and_get(vpn_configs, batch_ips)
@@ -530,7 +649,7 @@ def run_parallel_with_rotation(rows, vpn_configs):
         # Check when this config was last used
         last_ts, seconds_ago = cooldown_tracker.get_last_used(config, batch_ips)
 
-        vpn.up(config)
+        vpn_client.up(config)
 
         # Record that this config was used for these IPs
         cooldown_tracker.record_usage(config, batch_ips)
@@ -549,11 +668,23 @@ def run_parallel_with_rotation(rows, vpn_configs):
         # Small delay to let VPN connection stabilize
         time.sleep(2)
 
+    def mark_bad_vpn():
+        """Mark current VPN as bad."""
+        if current_config[0]:
+            cooldown_tracker.mark_bad(current_config[0])
+
     # Initial VPN connection
     rotate_vpn()
 
     num_workers = len(rows)
-    coordinator = RotationCoordinator(num_workers, rotate_vpn)
+    coordinator = RotationCoordinator(num_workers, rotate_vpn, mark_bad_fn=mark_bad_vpn)
+
+    # Set up Ctrl+C handler
+    def signal_handler(_sig, _frame):
+        print("\n\n[Ctrl+C detected - requesting graceful shutdown...]")
+        coordinator.request_shutdown()
+
+    old_handler = signal.signal(signal.SIGINT, signal_handler)
 
     print(f"Processing {num_workers} domains in parallel with VPN rotation [VPN: {current_config[0]}]")
     reset_request_stats()
@@ -570,7 +701,9 @@ def run_parallel_with_rotation(rows, vpn_configs):
                 est_min_id=row['est_min_id'],
                 est_max_id=row['est_max_id'],
                 coordinator=coordinator,
-                worker_id=worker_id
+                worker_id=worker_id,
+                current_vpn_config=current_config,
+                batch_ips=batch_ips
             )
 
             ended_at = datetime.now().isoformat()
@@ -585,26 +718,29 @@ def run_parallel_with_rotation(rows, vpn_configs):
             return {"jobs_found": 0, "outcome": "error"}
 
     # Run all workers in parallel
-    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_DOMAINS) as executor:
-        futures = {
-            executor.submit(worker, i, row): row['domain']
-            for i, row in enumerate(rows)
-        }
-        for future in as_completed(futures):
-            domain = futures[future]
-            try:
-                future.result()
-            except Exception as e:
-                print(f"  {domain}: Unhandled error - {e}")
+    try:
+        with ThreadPoolExecutor(max_workers=MAX_PARALLEL_DOMAINS) as executor:
+            futures = {
+                executor.submit(worker, i, row): row['domain']
+                for i, row in enumerate(rows)
+            }
+            for future in as_completed(futures):
+                domain = futures[future]
+                try:
+                    future.result()
+                except Exception as e:
+                    print(f"  {domain}: Unhandled error - {e}")
 
-    total_requests, rate = get_request_stats()
-    print(f"\nStats: {total_requests:,} requests, {rate:.1f} req/s avg")
+        total_requests, rate = get_request_stats()
+        print(f"\nStats: {total_requests:,} requests, {rate:.1f} req/s avg")
+    finally:
+        # Always clean up VPN and restore signal handler
+        vpn_client.down()
+        print("VPN disconnected.")
+        signal.signal(signal.SIGINT, old_handler)
 
-    vpn.down()
-    print("VPN disconnected.")
 
-
-def discover_incomplete_domains(limit=BATCH_SIZE, strategy="smallest-per-ip"):
+def discover_incomplete_domains(limit=BATCH_SIZE, strategy="smallest-per-ip", verbose=False):
     """
     Discover jobs for domains marked as incomplete (20+ jobs).
     Always uses parallel processing with coordinated VPN rotation.
@@ -613,35 +749,17 @@ def discover_incomplete_domains(limit=BATCH_SIZE, strategy="smallest-per-ip"):
         "smallest-per-ip" (default) - pick smallest per unique IP, avoids shared rate limits
         "smallest" - pick X smallest regardless of IP
     """
-    domains_df = q("""
-        SELECT s.domain, s.feed_url, s.est_min_id, s.est_max_id, s.address_space, s.last_probed_id,
-            d.ip,
-            CASE
-                WHEN s.last_probed_id IS NOT NULL THEN s.est_max_id - s.last_probed_id
-                ELSE s.address_space
-            END AS remaining_work
-        FROM avature_domains_xml_stats s
-        LEFT JOIN domain_ips d ON s.domain = d.domain
-        WHERE s.is_complete = 0
-          AND s.skip = 0
-          AND s.canonical_domain = s.domain
-          AND s.jobs_discovery_completed_at IS NULL
-        ORDER BY remaining_work ASC
-    """)
+    domains_df = fetch_incomplete_domains_df()
 
     if len(domains_df) == 0:
         print("No incomplete domains to process.")
         return
 
-    if strategy == "smallest-per-ip":
-        rows = select_smallest_per_ip(domains_df, limit)
-        unique_ips = len(set(r.get('ip') for r in rows if r.get('ip')))
-        print(f"Selected {len(rows)} incomplete domains ({unique_ips} unique IPs, smallest-per-ip)")
-    else:  # "smallest"
-        rows = list(domains_df.head(limit).iter_rows(named=True))
-        print(f"Selected {len(rows)} incomplete domains (smallest first, ignoring IP clustering)")
+    rows, selection_msg = select_incomplete_rows(domains_df, limit, strategy)
+    print(selection_msg)
+    print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=verbose)
 
-    vpn_configs = vpn.list_configs()
+    vpn_configs = vpn_client.list_configs()
     run_parallel_with_rotation(rows, vpn_configs)
 
 
@@ -650,27 +768,13 @@ def discover_with_vpn_rotation():
     Process all incomplete domains in batches with parallel VPN rotation.
     Continues until all domains are complete.
     """
-    vpn_configs = vpn.list_configs()
+    vpn_configs = vpn_client.list_configs()
     batch_num = 0
 
     while True:
         batch_num += 1
         # Get next batch of domains (smallest remaining work, one per IP)
-        domains_df = q("""
-            SELECT s.domain, s.feed_url, s.est_min_id, s.est_max_id,
-                d.ip,
-                CASE
-                    WHEN s.last_probed_id IS NOT NULL THEN s.est_max_id - s.last_probed_id
-                    ELSE s.address_space
-                END AS remaining_work
-            FROM avature_domains_xml_stats s
-            LEFT JOIN domain_ips d ON s.domain = d.domain
-            WHERE s.is_complete = 0
-              AND s.skip = 0
-              AND s.canonical_domain = s.domain
-              AND s.jobs_discovery_completed_at IS NULL
-            ORDER BY remaining_work ASC
-        """)
+        domains_df = fetch_incomplete_domains_df()
 
         if len(domains_df) == 0:
             print("\nAll domains complete!")
@@ -703,6 +807,10 @@ if __name__ == "__main__":
     # Check for --single-batch-mode flag (self-documenting, this is the default for incomplete)
     if "--single-batch-mode" in sys.argv:
         sys.argv.remove("--single-batch-mode")
+    # Check for --verbose flag (show full batch stats)
+    verbose = "--verbose" in sys.argv
+    if verbose:
+        sys.argv.remove("--verbose")
 
     if len(sys.argv) > 1:
         cmd = sys.argv[1]
@@ -713,7 +821,7 @@ if __name__ == "__main__":
 
         elif cmd == "incomplete":
             limit = int(sys.argv[2]) if len(sys.argv) > 2 else BATCH_SIZE
-            discover_incomplete_domains(limit=limit, strategy=strategy)
+            discover_incomplete_domains(limit=limit, strategy=strategy, verbose=verbose)
 
         elif cmd == "domain":
             if len(sys.argv) < 3:
@@ -777,6 +885,14 @@ if __name__ == "__main__":
                 print(f"\n  Est. batches remaining: ~{est_batches:,}")
                 print(f"  Est. requests remaining: ~{est_batches:,} (1 per batch)")
 
+            # Show next batch plan (dry run)
+            domains_df = fetch_incomplete_domains_df()
+            if len(domains_df) > 0:
+                batch_limit = MAX_PARALLEL_DOMAINS
+                rows, selection_msg = select_incomplete_rows(domains_df, batch_limit, strategy)
+                print(f"\nNext batch (dry run): {selection_msg}")
+                print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=verbose)
+
         else:
             print(f"Unknown command: {cmd}")
             print("Usage:")
@@ -790,6 +906,7 @@ if __name__ == "__main__":
             print("  --seq              Run sequentially (complete command only)")
             print("  --smallest         Pick N smallest domains regardless of IP (default: 1 per unique IP)")
             print("  --single-batch-mode  Self-documenting flag (default for incomplete)")
+            print("  --verbose          Show full batch stats tables")
 
     else:
         print("Usage:")
@@ -803,3 +920,4 @@ if __name__ == "__main__":
         print("  --seq              Run sequentially (complete command only)")
         print("  --smallest         Pick N smallest domains regardless of IP (default: 1 per unique IP)")
         print("  --single-batch-mode  Self-documenting flag (default for incomplete)")
+        print("  --verbose          Show full batch stats tables")

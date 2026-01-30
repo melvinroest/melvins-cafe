@@ -31,7 +31,7 @@ def _():
     importlib.reload(db)
     from db import get_connection, q
     importlib.reload(vpn)
-    from vpn import vpn_up, vpn_down
+    from vpn import vpn_client
 
     WG_DIR = os.path.expanduser("~/wireguard")
     CONFIGS = [f for f in os.listdir(WG_DIR) if f.endswith('.conf')]
@@ -353,6 +353,12 @@ def _(datetime, ds_filtered, parse_xml_feed, pl):
 @app.cell
 def _(ds_filtered, parse_xml_feed):
     parse_xml_feed(ds_filtered['raw'][0])
+    return
+
+
+@app.cell
+def _(ds_filtered):
+    ds_filtered['raw'][0]
     return
 
 
