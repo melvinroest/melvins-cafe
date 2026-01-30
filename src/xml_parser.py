@@ -39,11 +39,11 @@ An example of the XML we'd parse:
 class JobReference(TypedDict):                                           
     """A single job posting from the RSS feed"""
     domain: str
-    id: int
-    url: str
+    job_id: int
+    job_url: str
     title: str
     xml_feed_description: str
-    pubDate: NotRequired[str]  # Not always present
+    pub_date: NotRequired[str]  # Not always present
 
 class RSSMetadata(TypedDict, total=False):                               
     """RSS metadata"""                                          
@@ -62,6 +62,9 @@ def parse_xml_feed(xml_str: str) -> RSSData:
         data = xmltodict.parse(xml_str)
         channel = data['rss']['channel']
         items = channel.get('item', [])
+        # xmltodict returns a dict when there is only one <item>; normalize to list.
+        if isinstance(items, dict):
+            items = [items]
         return items, channel
     except Exception as e:
         return None, None
@@ -69,9 +72,9 @@ def parse_xml_feed(xml_str: str) -> RSSData:
 def get_job_detail_urls(items: list[JobReference]) -> list[JobDetailUrl]:
     urls = []
     for item in items:
-        guid = item.get('guid', {})
-        url = guid.get('#text') if isinstance(guid, dict) else guid
-        urls.append(url)
+        url = item.get("job_url")
+        if url:
+            urls.append(url)
     
     return urls
     
@@ -83,13 +86,9 @@ def get_vacancy_ids_from_xml_items(items: list[JobReference]) -> list[JobId]:
     """Extract vacancy IDs from parsed items"""    
     ids = []
     for item in items:
-        url = item.get('guid', {}).get('#text')
-        if url:
-            try: 
-                id = get_job_id(url)
-            except ValueError:
-                continue
-            ids.append(id)
+        job_id = item.get("job_id")
+        if job_id is not None:
+            ids.append(job_id)
     return ids
 
 def parse_job_from_item(domain, item) -> JobReference | None:
@@ -103,8 +102,8 @@ def parse_job_from_item(domain, item) -> JobReference | None:
 
     return {
       "domain": domain,
-      "id": job_id,
-      "url": job_url,
+      "job_id": job_id,
+      "job_url": job_url,
       "title": item.get('title'),
       "xml_feed_description": item.get('description'),
       'pub_date': item.get('pubDate')
@@ -117,5 +116,11 @@ def parse_jobs_from_response(domain, text) -> list[JobReference]:
         return []
 
     items, _ = result
-    job_references = [parse_job_from_item(domain, item) for item in items]
+    if not isinstance(items, list):
+        raise TypeError(f"parse_xml_feed returned {type(items).__name__}, expected list")
+    job_references = []
+    for item in items:
+        job = parse_job_from_item(domain, item)
+        if job is not None:
+            job_references.append(job)
     return job_references

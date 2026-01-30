@@ -27,7 +27,7 @@ def _():
     import importlib
     import vpn
     importlib.reload(xml_parser)
-    from xml_parser import parse_xml_feed, get_vacancy_ids_from_xml_items, get_job_detail_urls
+    from xml_parser import parse_xml_feed, parse_jobs_from_response, get_vacancy_ids_from_xml_items, get_job_detail_urls
     importlib.reload(db)
     from db import get_connection, q
     importlib.reload(vpn)
@@ -42,6 +42,7 @@ def _():
         get_connection,
         get_vacancy_ids_from_xml_items,
         mo,
+        parse_jobs_from_response,
         parse_xml_feed,
         pl,
         q,
@@ -248,9 +249,9 @@ def _(domain, ds_filtered, get_connection, pl, socket):
 
 
 @app.cell(hide_code=True)
-def _(datetime, ds_filtered, parse_xml_feed, pl):
+def _(datetime, ds_filtered, parse_jobs_from_response, parse_xml_feed, pl):
     # Are dates increasing?
-    def parse_xml_ids(xml_str):
+    def parse_xml_ids(domain, xml_str):
         try:
             items, channel = parse_xml_feed(xml_str)
 
@@ -261,37 +262,15 @@ def _(datetime, ds_filtered, parse_xml_feed, pl):
             else:
                 feed_url = None
 
-            # Handle single item (dict) vs multiple items (list)
-            if isinstance(items, dict):
-                items = [items]
-            if not items:
+            jobs = parse_jobs_from_response(domain, xml_str)
+            if not jobs:
                 return None, feed_url, None, None, None
 
-            df = pl.DataFrame(items)
-
-            # Extract pubDates if present
-            pub_dates = None
-            has_pub_date = "pubDate" in df.columns
-            if has_pub_date:
-                try:
-                    pub_dates = df["pubDate"].to_list()
-                except:
-                    pass
-
-            # Try to extract ID from guid
-            if "guid" in df.columns:
-                try:
-                    ids = df.select(
-                        pl.col("guid").struct.field("#text").str.extract(r"/(\d+)").cast(pl.Int64).alias("vacancy_id")
-                    )["vacancy_id"].to_list()
-                    sample_url = df.select(pl.col("guid").struct.field("#text"))[0, 0]
-                except:
-                    ids = df.select(
-                        pl.col("guid").str.extract(r"/(\d+)").cast(pl.Int64).alias("vacancy_id")
-                    )["vacancy_id"].to_list()
-                    sample_url = df["guid"][0]
-                return ids, feed_url, sample_url, pub_dates, has_pub_date
-            return None, feed_url, None, pub_dates, has_pub_date
+            ids = [job["job_id"] for job in jobs]
+            pub_dates = [job["pub_date"] for job in jobs if job.get("pub_date")]
+            has_pub_date = bool(pub_dates)
+            sample_url = jobs[0]["job_url"]
+            return ids, feed_url, sample_url, pub_dates, has_pub_date
         except Exception as e:
             return None, None, None, None, None
 
@@ -311,8 +290,8 @@ def _(datetime, ds_filtered, parse_xml_feed, pl):
 
     # Parse all XMLs
     results = []
-    for _i, xml_str in enumerate(ds_filtered['raw'].to_list()):
-        ids, feed_url, sample_url, pub_dates, has_pub_date = parse_xml_ids(xml_str)
+    for _i, (domain, xml_str) in enumerate(zip(ds_filtered['domain'].to_list(), ds_filtered['raw'].to_list())):
+        ids, feed_url, sample_url, pub_dates, has_pub_date = parse_xml_ids(domain, xml_str)
 
         n_items = len(ids) if ids else 0
 
@@ -351,8 +330,8 @@ def _(datetime, ds_filtered, parse_xml_feed, pl):
 
 
 @app.cell
-def _(ds_filtered, parse_xml_feed):
-    parse_xml_feed(ds_filtered['raw'][0])
+def _(ds_filtered, parse_jobs_from_response):
+    parse_jobs_from_response(ds_filtered['domain'][0], ds_filtered['raw'][0])
     return
 
 
@@ -363,8 +342,8 @@ def _(ds_filtered):
 
 
 @app.cell
-def _(ds_filtered, parse_xml_feed):
-    parse_xml_feed(ds_filtered['raw'][0])[0][0]['guid']['#text']
+def _(ds_filtered, parse_jobs_from_response):
+    parse_jobs_from_response(ds_filtered['domain'][0], ds_filtered['raw'][0])[0]['job_url']
     return
 
 
@@ -372,7 +351,7 @@ def _(ds_filtered, parse_xml_feed):
 def _(
     datetime,
     get_vacancy_ids_from_xml_items,
-    parse_xml_feed,
+    parse_jobs_from_response,
     requests,
     timedelta,
 ):
@@ -407,16 +386,13 @@ def _(
             r = session.get(url, timeout=10)
             if r.status_code != 200:
                 return {"domain": domain, "error": f"HTTP {r.status_code}"}
-            result = parse_xml_feed(r.text)
-            if result:
-                items, _ = result
-                ids = get_vacancy_ids_from_xml_items(items)
+            jobs = parse_jobs_from_response(domain, r.text)
+            if jobs:
+                ids = get_vacancy_ids_from_xml_items(jobs)
                 all_ids.update(ids)
-                if isinstance(items, dict):
-                    items = [items]
-                for item in items:
-                    if 'pubDate' in item:
-                        all_pub_dates.append(item['pubDate'])
+                for job in jobs:
+                    if job.get("pub_date"):
+                        all_pub_dates.append(job["pub_date"])
                 log(f"  Default feed: {len(ids)} items, IDs {min(ids):,} - {max(ids):,}")
         except Exception as e:
             log(f"  Default feed: error - {e}")
@@ -445,19 +421,16 @@ def _(
             url = f"https://{domain}/careers/SearchJobs/{date_str}/feed/"
             try:
                 r = session.get(url, timeout=10)
-                result = parse_xml_feed(r.text)
-                if result:
-                    items, _ = result
-                    ids = get_vacancy_ids_from_xml_items(items)
+                jobs = parse_jobs_from_response(domain, r.text)
+                if jobs:
+                    ids = get_vacancy_ids_from_xml_items(jobs)
                     if ids:
                         prev_max = max(all_ids)
                         all_ids.update(ids)
                         new_max = max(all_ids)
-                        if isinstance(items, dict):
-                            items = [items]
-                        for item in items:
-                            if 'pubDate' in item:
-                                all_pub_dates.append(item['pubDate'])
+                        for job in jobs:
+                            if job.get("pub_date"):
+                                all_pub_dates.append(job["pub_date"])
                         marker = " ⬆" if new_max > prev_max else ""
                         log(f"  {date_str}: {len(ids)} items, max {max(ids):,}{marker}")
                     else:

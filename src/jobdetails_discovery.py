@@ -30,6 +30,8 @@ from http_client import create_tracked_session, request_tracker
 # The reason I'm skipping that, eventhough it would be handy, is because I want to put more time into programming
 # scraping the actual vacancy. Also, scraping this way takes a few hours and I can do something else in the meantime.
 
+# This program discovers job references. It does not attempt to scrape the jobs themselves.
+
 BATCH_SIZE = 20
 REQUEST_DELAY = 0.1  # seconds between requests
 MAX_PARALLEL_DOMAINS = 20  # number of domains to process in parallel
@@ -571,6 +573,23 @@ def run_parallel_with_rotation(rows, vpn_configs):
         signal.signal(signal.SIGINT, old_handler)
 
 
+def run_incomplete_batch(domains_df, limit, strategy, verbose=False, vpn_configs=None, print_header=None):
+    """Run one batch of incomplete domains. Returns selected rows or None."""
+    if len(domains_df) == 0:
+        return None
+
+    rows, selection_msg = select_incomplete_rows(domains_df, limit, strategy)
+    if print_header:
+        print_header(len(rows))
+    print(selection_msg)
+    print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=verbose)
+
+    if vpn_configs is None:
+        vpn_configs = vpn_client.list_configs()
+    run_parallel_with_rotation(rows, vpn_configs)
+    return rows
+
+
 def discover_incomplete_domains(limit=BATCH_SIZE, strategy="smallest-per-ip", verbose=False):
     """
     Discover jobs for domains marked as incomplete (20+ jobs).
@@ -586,12 +605,7 @@ def discover_incomplete_domains(limit=BATCH_SIZE, strategy="smallest-per-ip", ve
         print("No incomplete domains to process.")
         return
 
-    rows, selection_msg = select_incomplete_rows(domains_df, limit, strategy)
-    print(selection_msg)
-    print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=verbose)
-
-    vpn_configs = vpn_client.list_configs()
-    run_parallel_with_rotation(rows, vpn_configs)
+    run_incomplete_batch(domains_df, limit, strategy, verbose=verbose)
 
 
 def discover_with_vpn_rotation():
@@ -603,7 +617,6 @@ def discover_with_vpn_rotation():
     batch_num = 0
 
     while True:
-        batch_num += 1
         # Get next batch of domains (smallest remaining work, one per IP)
         domains_df = q_fetch_incomplete_domains_df()
 
@@ -611,12 +624,17 @@ def discover_with_vpn_rotation():
             print("\nAll domains complete!")
             break
 
-        rows = select_smallest_per_ip(domains_df, MAX_PARALLEL_DOMAINS)
-        print(f"\n{'='*60}")
-        print(f"Batch {batch_num}: {len(rows)} domains")
-        print(f"{'='*60}")
-
-        run_parallel_with_rotation(rows, vpn_configs)
+        batch_num += 1
+        run_incomplete_batch(
+            domains_df,
+            MAX_PARALLEL_DOMAINS,
+            "smallest-per-ip",
+            verbose=False,
+            vpn_configs=vpn_configs,
+            print_header=lambda count: print(
+                f"\n{'='*60}\nBatch {batch_num}: {count} domains\n{'='*60}"
+            )
+        )
 
     print("\nDone!")
 
@@ -658,7 +676,7 @@ def build_parser():
     return parser
 
 
-def jobdetails_discovery_start_program(argv=None):
+def main(argv=None):
     setup_logging()
     args = build_parser().parse_args(argv)
 
@@ -715,10 +733,6 @@ def jobdetails_discovery_start_program(argv=None):
             rows, selection_msg = select_incomplete_rows(domains_df, batch_limit, strategy)
             print(f"\nNext batch (dry run): {selection_msg}")
             print_batch_stats(rows, "Batch stats (sorted by remaining_batches)", verbose=args.verbose)
-
-
-def main():
-    jobdetails_discovery_start_program()
 
 
 if __name__ == "__main__":
