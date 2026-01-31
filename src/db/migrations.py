@@ -4,7 +4,7 @@ Database migrations for avature_jobs.db
 Run with: python migrations.py <migration_name>
 """
 import logging
-from .client import get_connection
+from .client import connection, execute
 
 logger = logging.getLogger(__name__)
 
@@ -14,43 +14,42 @@ def migration_001_add_skip_columns():
     Add canonical_domain, skip, skip_reason columns and trigger.
     Executed: 2026-01-27
     """
-    conn = get_connection()
+    with connection() as conn:
+        cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
+        columns = {row[1] for row in cursor.fetchall()}
 
-    cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
-    columns = {row[1] for row in cursor.fetchall()}
+        if 'canonical_domain' not in columns:
+            conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN canonical_domain TEXT")
+            logger.info("Added canonical_domain column")
+        if 'skip' not in columns:
+            conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN skip BOOLEAN DEFAULT 0")
+            logger.info("Added skip column")
+        if 'skip_reason' not in columns:
+            conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN skip_reason TEXT")
+            logger.info("Added skip_reason column")
 
-    if 'canonical_domain' not in columns:
-        conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN canonical_domain TEXT")
-        logger.info("Added canonical_domain column")
-    if 'skip' not in columns:
-        conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN skip BOOLEAN DEFAULT 0")
-        logger.info("Added skip column")
-    if 'skip_reason' not in columns:
-        conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN skip_reason TEXT")
-        logger.info("Added skip_reason column")
+        # Set canonical_domain to domain for existing rows where it's NULL
+        result = conn.execute("UPDATE avature_domains_xml_stats SET canonical_domain = domain WHERE canonical_domain IS NULL")
+        logger.info(f"Set canonical_domain for {result.rowcount} rows")
 
-    # Set canonical_domain to domain for existing rows where it's NULL
-    result = conn.execute("UPDATE avature_domains_xml_stats SET canonical_domain = domain WHERE canonical_domain IS NULL")
-    logger.info(f"Set canonical_domain for {result.rowcount} rows")
+        conn.commit()
 
-    conn.commit()
+        # Trigger to auto-populate canonical_domain on insert
+        conn.execute("DROP TRIGGER IF EXISTS set_canonical_domain")
+        conn.execute("""
+            CREATE TRIGGER set_canonical_domain
+            AFTER INSERT ON avature_domains_xml_stats
+            WHEN NEW.canonical_domain IS NULL
+            BEGIN
+                UPDATE avature_domains_xml_stats
+                SET canonical_domain = domain
+                WHERE domain = NEW.domain;
+            END
+        """)
+        logger.info("Created trigger set_canonical_domain")
 
-    # Trigger to auto-populate canonical_domain on insert
-    conn.execute("DROP TRIGGER IF EXISTS set_canonical_domain")
-    conn.execute("""
-        CREATE TRIGGER set_canonical_domain
-        AFTER INSERT ON avature_domains_xml_stats
-        WHEN NEW.canonical_domain IS NULL
-        BEGIN
-            UPDATE avature_domains_xml_stats
-            SET canonical_domain = domain
-            WHERE domain = NEW.domain;
-        END
-    """)
-    logger.info("Created trigger set_canonical_domain")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -59,19 +58,18 @@ def migration_002_add_jobs_discovery_completed_at():
     Add jobs_discovery_completed_at column to track when domain probing finished.
     Executed: 2026-01-27
     """
-    conn = get_connection()
+    with connection() as conn:
+        cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
+        columns = {row[1] for row in cursor.fetchall()}
 
-    cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
-    columns = {row[1] for row in cursor.fetchall()}
+        if 'jobs_discovery_completed_at' not in columns:
+            conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN jobs_discovery_completed_at TEXT")
+            logger.info("Added jobs_discovery_completed_at column")
+        else:
+            logger.info("Column jobs_discovery_completed_at already exists")
 
-    if 'jobs_discovery_completed_at' not in columns:
-        conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN jobs_discovery_completed_at TEXT")
-        logger.info("Added jobs_discovery_completed_at column")
-    else:
-        logger.info("Column jobs_discovery_completed_at already exists")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -81,19 +79,18 @@ def migration_003_add_discovered_via():
     Stored as JSON array of unique URL strings.
     Executed: 2026-01-27
     """
-    conn = get_connection()
+    with connection() as conn:
+        cursor = conn.execute("PRAGMA table_info(avature_job_details)")
+        columns = {row[1] for row in cursor.fetchall()}
 
-    cursor = conn.execute("PRAGMA table_info(avature_job_details)")
-    columns = {row[1] for row in cursor.fetchall()}
+        if 'discovered_via' not in columns:
+            conn.execute("ALTER TABLE avature_job_details ADD COLUMN discovered_via TEXT")
+            logger.info("Added discovered_via column")
+        else:
+            logger.info("Column discovered_via already exists")
 
-    if 'discovered_via' not in columns:
-        conn.execute("ALTER TABLE avature_job_details ADD COLUMN discovered_via TEXT")
-        logger.info("Added discovered_via column")
-    else:
-        logger.info("Column discovered_via already exists")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -102,19 +99,18 @@ def migration_004_add_last_probed_id():
     Add last_probed_id column to track progress for resumable discovery.
     Executed: 2026-01-28
     """
-    conn = get_connection()
+    with connection() as conn:
+        cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
+        columns = {row[1] for row in cursor.fetchall()}
 
-    cursor = conn.execute("PRAGMA table_info(avature_domains_xml_stats)")
-    columns = {row[1] for row in cursor.fetchall()}
+        if 'last_probed_id' not in columns:
+            conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN last_probed_id INTEGER")
+            logger.info("Added last_probed_id column")
+        else:
+            logger.info("Column last_probed_id already exists")
 
-    if 'last_probed_id' not in columns:
-        conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN last_probed_id INTEGER")
-        logger.info("Added last_probed_id column")
-    else:
-        logger.info("Column last_probed_id already exists")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -124,19 +120,18 @@ def migration_005_add_domain_ips():
     Domains on the same IP likely share rate limits.
     Executed: 2026-01-28
     """
-    conn = get_connection()
+    with connection() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS domain_ips (
+                domain TEXT PRIMARY KEY,
+                ip TEXT NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        logger.info("Created domain_ips table")
 
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS domain_ips (
-            domain TEXT PRIMARY KEY,
-            ip TEXT NOT NULL,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    logger.info("Created domain_ips table")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -145,59 +140,58 @@ def migration_006_add_ips_table():
     Add ips table to store analysis/comments about IP clusters.
     Executed: 2026-01-28
     """
-    conn = get_connection()
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS ips (
-            ip TEXT PRIMARY KEY,
-            comment TEXT,
-            created_at TEXT DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    logger.info("Created ips table")
-
-    # Populate with initial analysis
-    ip_analysis = [
-        ("13.236.132.89", "Likely AWS Sydney (ap-southeast-2) - 10 domains"),
-        ("51.163.163.168", "Likely Azure Europe - part of 51.163.163.x cluster (~27 domains total)"),
-        ("51.163.163.169", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("51.163.163.136", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("51.163.163.173", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("51.163.163.163", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("51.163.163.159", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("51.163.163.156", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("51.163.163.157", "Likely Azure Europe - part of 51.163.163.x cluster"),
-        ("74.217.56.173", "Likely US - part of 74.217.56.x cluster (~18 domains total)"),
-        ("74.217.56.210", "Likely US - part of 74.217.56.x cluster"),
-        ("74.217.56.218", "Likely US - part of 74.217.56.x cluster"),
-        ("74.217.56.219", "Likely US - part of 74.217.56.x cluster"),
-        ("74.217.56.201", "Likely US - part of 74.217.56.x cluster"),
-        ("74.217.56.223", "Likely US - part of 74.217.56.x cluster"),
-        ("209.137.158.201", "Likely US - part of 209.137.158.x cluster (~20 domains total)"),
-        ("209.137.158.226", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.139", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.205", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.211", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.135", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.146", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.195", "Likely US - part of 209.137.158.x cluster"),
-        ("209.137.158.132", "Likely US - part of 209.137.158.x cluster"),
-        ("18.168.66.124", "Likely AWS London (eu-west-2) - 5 domains"),
-        ("18.141.64.255", "Likely AWS Singapore (ap-southeast-1) - 5 domains"),
-        ("95.172.66.165", "Likely Europe - part of 95.172.66.x cluster"),
-        ("95.172.66.222", "Likely Europe - part of 95.172.66.x cluster"),
-        ("95.172.66.166", "Likely Europe - part of 95.172.66.x cluster"),
-    ]
-
-    for ip, comment in ip_analysis:
+    with connection() as conn:
         conn.execute("""
-            INSERT OR IGNORE INTO ips (ip, comment) VALUES (?, ?)
-        """, (ip, comment))
+            CREATE TABLE IF NOT EXISTS ips (
+                ip TEXT PRIMARY KEY,
+                comment TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        logger.info("Created ips table")
 
-    logger.info(f"Inserted {len(ip_analysis)} IP analyses")
+        # Populate with initial analysis
+        ip_analysis = [
+            ("13.236.132.89", "Likely AWS Sydney (ap-southeast-2) - 10 domains"),
+            ("51.163.163.168", "Likely Azure Europe - part of 51.163.163.x cluster (~27 domains total)"),
+            ("51.163.163.169", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("51.163.163.136", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("51.163.163.173", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("51.163.163.163", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("51.163.163.159", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("51.163.163.156", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("51.163.163.157", "Likely Azure Europe - part of 51.163.163.x cluster"),
+            ("74.217.56.173", "Likely US - part of 74.217.56.x cluster (~18 domains total)"),
+            ("74.217.56.210", "Likely US - part of 74.217.56.x cluster"),
+            ("74.217.56.218", "Likely US - part of 74.217.56.x cluster"),
+            ("74.217.56.219", "Likely US - part of 74.217.56.x cluster"),
+            ("74.217.56.201", "Likely US - part of 74.217.56.x cluster"),
+            ("74.217.56.223", "Likely US - part of 74.217.56.x cluster"),
+            ("209.137.158.201", "Likely US - part of 209.137.158.x cluster (~20 domains total)"),
+            ("209.137.158.226", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.139", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.205", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.211", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.135", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.146", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.195", "Likely US - part of 209.137.158.x cluster"),
+            ("209.137.158.132", "Likely US - part of 209.137.158.x cluster"),
+            ("18.168.66.124", "Likely AWS London (eu-west-2) - 5 domains"),
+            ("18.141.64.255", "Likely AWS Singapore (ap-southeast-1) - 5 domains"),
+            ("95.172.66.165", "Likely Europe - part of 95.172.66.x cluster"),
+            ("95.172.66.222", "Likely Europe - part of 95.172.66.x cluster"),
+            ("95.172.66.166", "Likely Europe - part of 95.172.66.x cluster"),
+        ]
 
-    conn.commit()
-    conn.close()
+        for ip, comment in ip_analysis:
+            conn.execute("""
+                INSERT OR IGNORE INTO ips (ip, comment) VALUES (?, ?)
+            """, (ip, comment))
+
+        logger.info(f"Inserted {len(ip_analysis)} IP analyses")
+
+        conn.commit()
+
     logger.info("Migration complete")
 
 
@@ -207,24 +201,23 @@ def migration_007_rename_description_column():
     The actual description will come from raw_html later.
     Executed: 2026-01-28
     """
-    conn = get_connection()
+    with connection() as conn:
+        cursor = conn.execute("PRAGMA table_info(avature_job_details)")
+        columns = {row[1] for row in cursor.fetchall()}
 
-    cursor = conn.execute("PRAGMA table_info(avature_job_details)")
-    columns = {row[1] for row in cursor.fetchall()}
+        if 'description' in columns:
+            conn.execute("""
+                ALTER TABLE avature_job_details
+                RENAME COLUMN description TO xml_feed_description
+            """)
+            logger.info("Renamed description -> xml_feed_description")
+        elif 'xml_feed_description' in columns:
+            logger.info("Column already named xml_feed_description, skipping")
+        else:
+            logger.info("Neither column exists, skipping")
 
-    if 'description' in columns:
-        conn.execute("""
-            ALTER TABLE avature_job_details
-            RENAME COLUMN description TO xml_feed_description
-        """)
-        logger.info("Renamed description -> xml_feed_description")
-    elif 'xml_feed_description' in columns:
-        logger.info("Column already named xml_feed_description, skipping")
-    else:
-        logger.info("Neither column exists, skipping")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -233,25 +226,24 @@ def migration_008_add_scrape_sessions():
     Add scrape_sessions table to track VPN usage per domain.
     Executed: 2026-01-28
     """
-    conn = get_connection()
+    with connection() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS scrape_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                domain TEXT NOT NULL,
+                ip TEXT,
+                vpn_config TEXT,
+                started_at TEXT,
+                ended_at TEXT,
+                requests_made INTEGER,
+                jobs_found INTEGER,
+                outcome TEXT
+            )
+        """)
+        logger.info("Created scrape_sessions table")
 
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS scrape_sessions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            domain TEXT NOT NULL,
-            ip TEXT,
-            vpn_config TEXT,
-            started_at TEXT,
-            ended_at TEXT,
-            requests_made INTEGER,
-            jobs_found INTEGER,
-            outcome TEXT
-        )
-    """)
-    logger.info("Created scrape_sessions table")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
 
@@ -260,19 +252,61 @@ def migration_009_fix_requests_made_zeros():
     Set requests_made to NULL where it was incorrectly recorded as 0.
     Executed: 2026-01-31
     """
-    conn = get_connection()
+    with connection() as conn:
+        conn.execute("""
+            UPDATE scrape_sessions
+            SET requests_made = NULL
+            WHERE requests_made = 0
+        """)
+        logger.info("Set requests_made to NULL where it was 0")
 
-    conn.execute("""
-        UPDATE scrape_sessions
-        SET requests_made = NULL
-        WHERE requests_made = 0
-    """)
-    logger.info("Set requests_made to NULL where it was 0")
+        conn.commit()
 
-    conn.commit()
-    conn.close()
     logger.info("Migration complete")
 
+def migration_010_make_scrape_sessions_domain_nullable():
+    """
+    Make domain column nullable in scrape_sessions.
+    IP-based scraping doesn't have a single domain.
+    Executed: 2026-01-31
+    """
+    with connection() as conn:
+        # SQLite doesn't support ALTER COLUMN, so recreate the table
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS scrape_sessions_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                domain TEXT,
+                ip TEXT,
+                vpn_config TEXT,
+                started_at TEXT,
+                ended_at TEXT,
+                requests_made INTEGER,
+                jobs_found INTEGER,
+                outcome TEXT
+            )
+        """)
+
+        conn.execute("""
+            INSERT INTO scrape_sessions_new
+            SELECT * FROM scrape_sessions
+        """)
+
+        conn.execute("DROP TABLE scrape_sessions")
+        conn.execute("ALTER TABLE scrape_sessions_new RENAME TO scrape_sessions")
+        conn.commit()
+
+    logger.info("Made scrape_sessions.domain nullable")
+
+def migration_011_add_status_code_to_job_details_fetch():
+    """
+    Hitting 202s, need to record them
+    """
+    with connection() as conn:
+        execute("""
+            UPDATE avature_job_details
+            SET status_code_at_fetch = NULL
+        """)
+        logger.info("Set requests_made to NULL where it was 0")
 
 MIGRATIONS = {
     "001_add_skip_columns": migration_001_add_skip_columns,
@@ -284,6 +318,8 @@ MIGRATIONS = {
     "007_rename_description_column": migration_007_rename_description_column,
     "008_add_scrape_sessions": migration_008_add_scrape_sessions,
     "009_fix_requests_made_zeros": migration_009_fix_requests_made_zeros,
+    "010_make_scrape_sessions_domain_nullable": migration_010_make_scrape_sessions_domain_nullable,
+    "migration_011_add_status_code_to_job_details_fetch": migration_011_add_status_code_to_job_details_fetch
 }
 
 

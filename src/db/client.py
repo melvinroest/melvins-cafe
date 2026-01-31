@@ -32,22 +32,22 @@ def create_schema(conn):
     """)
 
     conn.execute("""
-    CREATE TABLE IF NOT EXISTS avature_domains_xml_stats (
-        domain TEXT PRIMARY KEY,
-        is_complete BOOLEAN,
-        est_min_id INTEGER,
-        est_max_id INTEGER,
-        highest_pub_date TEXT,
-        address_space INTEGER,
-        density INTEGER,
-        feed_url TEXT,
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        canonical_domain TEXT,
-        skip BOOLEAN DEFAULT 0,
-        skip_reason TEXT,
-        jobs_discovery_completed_at TEXT,
-        last_probed_id INTEGER
-    )
+        CREATE TABLE IF NOT EXISTS avature_domains_xml_stats (
+            domain TEXT PRIMARY KEY,
+            is_complete BOOLEAN,
+            est_min_id INTEGER,
+            est_max_id INTEGER,
+            highest_pub_date TEXT,
+            address_space INTEGER,
+            density INTEGER,
+            feed_url TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            canonical_domain TEXT,
+            skip BOOLEAN DEFAULT 0,
+            skip_reason TEXT,
+            jobs_discovery_completed_at TEXT,
+            last_probed_id INTEGER
+        )
     """)
 
     conn.execute("""
@@ -60,8 +60,9 @@ def create_schema(conn):
             pub_date TEXT,
             raw_html TEXT,
             discovered_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            fetched_at TEXT,
             discovered_via TEXT,
+            fetched_at TEXT,
+            status_code_at_fetch TEXT,
             PRIMARY KEY (domain, job_id),
             FOREIGN KEY (domain) REFERENCES avature_domains_xml_stats(domain)
         )
@@ -86,7 +87,7 @@ def create_schema(conn):
     conn.execute("""
         CREATE TABLE IF NOT EXISTS scrape_sessions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            domain TEXT NOT NULL,
+            domain TEXT,
             ip TEXT,
             vpn_config TEXT,
             started_at TEXT,

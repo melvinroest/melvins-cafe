@@ -31,3 +31,14 @@ def jobref_remaining_ids_per_domain() -> pl.DataFrame:
         AND skip = 0
         AND jobs_discovery_completed_at IS NULL
     """)
+
+
+def job_summary_stats() -> pl.DataFrame:
+    """Return aggregate job page fetch status counts."""
+    return query_to_polars("""
+        SELECT
+            COUNT(*) as total,
+            SUM(CASE WHEN fetched_at IS NOT NULL THEN 1 ELSE 0 END) as fetched,
+            SUM(CASE WHEN fetched_at IS NULL THEN 1 ELSE 0 END) as remaining
+        FROM avature_job_details
+    """)

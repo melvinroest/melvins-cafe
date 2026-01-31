@@ -1,14 +1,16 @@
 import logging
+import os
 import random
 import signal
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from .vpn import vpn_client
-
-logger = logging.getLogger(__name__)
 from .vpn_rotator import VPNRotator
 from .rotation_coordinator import VPNRotationCoordinator
 from http_client import RequestTracker
+
+logger = logging.getLogger(__name__)
 
 
 def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: RequestTracker, max_workers=20, get_row_label=None):
@@ -54,10 +56,25 @@ def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: Reque
     num_workers = len(rows)
     coordinator = VPNRotationCoordinator(num_workers, rotator.rotate, mark_bad_fn=rotator.mark_bad)
 
-    # Set up Ctrl+C handler
+    # Set up Ctrl+C handler with force-quit on 3 presses within 10 seconds
+    ctrl_c_times = []
+
     def signal_handler(_sig, _frame):
-        logger.info("\n\n[Ctrl+C detected - requesting graceful shutdown...]")
-        coordinator.request_shutdown()
+        now = time.time()
+        ctrl_c_times.append(now)
+
+        # Keep only presses within last 10 seconds
+        recent = [t for t in ctrl_c_times if now - t < 10]
+        ctrl_c_times.clear()
+        ctrl_c_times.extend(recent)
+
+        if len(ctrl_c_times) >= 3:
+            logger.info("\n\n[3x Ctrl+C detected - forcing immediate shutdown...]")
+            vpn_client.down()
+            os.kill(os.getpid(), signal.SIGKILL)
+        else:
+            logger.info(f"\n\n[Ctrl+C detected ({len(ctrl_c_times)}/3) - requesting graceful shutdown...]")
+            coordinator.request_shutdown()
 
     old_handler = signal.signal(signal.SIGINT, signal_handler)
 

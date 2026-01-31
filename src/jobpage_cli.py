@@ -3,127 +3,92 @@ import logging
 from datetime import datetime
 import polars as pl
 import db
-from jobpage_scrape_engine import scrape_job_page
+import jobpage_scrape_engine
 from vpn import vpn_client, run_with_vpn_rotation
+from logging_utils import setup_logging
 
 logger = logging.getLogger(__name__)
 
-MAX_PARALLEL_IPS = 20
-
-def get_status(domain=None):
-    query = """
-        SELECT
-            COUNT(*) as total,
-            SUM(CASE WHEN fetched_at IS NOT NULL THEN 1 ELSE 0 END) as fetched,
-            SUM(CASE WHEN fetched_at IS NULL THEN 1 ELSE 0 END) as remaining
-        FROM avature_job_details
-    """
-    params = []
-    if domain:
-        query += " WHERE domain = ?"
-        params.append(domain)
-    conn = get_connection()
-    row = conn.execute(query, params).fetchone()
-    conn.close()
-    total, fetched, remaining = row[0], row[1] or 0, row[2] or 0
-    return total, fetched, remaining
+MAX_PARALLEL_IPS = 1 # Default 20
 
 
-def process_jobpage_row(row, coordinator, worker_id, rotator):
-    """Process a single job page with VPN rotation support."""
-    result = scrape_job_page(row)
+# def get_scrape_infos(jobrefs_per_ip_df: pl.DataFrame, limit: int) -> pl.DataFrame:
+#     """Get scrape_infos for the next batch based on smallest workload per unique IP."""
+#     grouped = (
+#         jobrefs_per_ip_df
+#         .group_by("ip")
+#         .agg([
+#             pl.col("job_url").alias("job_urls"),
+#             pl.len().alias("remaining_work")
+#         ])
+#         .sort("remaining_work")
+#     )
 
-    # Persist immediately
-    conn = get_connection()
-    if result["raw_html"]:
-        conn.execute(
-            """
-            UPDATE avature_job_details
-            SET raw_html = ?, fetched_at = ?
-            WHERE domain = ? AND job_id = ?
-            """,
-            (result["raw_html"], datetime.now().isoformat(), result["domain"], result["job_id"]),
-        )
-        conn.commit()
-        outcome = "success"
-    else:
-        outcome = "failed"
-        logger.warning(f"  Failed: {result['job_url']} - {result.get('error')}")
-    conn.close()
+def get_scrape_infos(jobrefs: pl.DataFrame, limit: int) -> pl.DataFrame:
+    """Get scrape_infos for the next batch based on smallest workload per unique IP."""
+    return jobrefs.head(limit)
 
-    # Mark done with coordinator
-    coordinator.mark_done(worker_id)
 
-    return {"job_url": result["job_url"], "outcome": outcome}
+def process_single_ip(scrape_info, coordinator, worker_id, rotator):
+    """Process all job pages for a single IP."""
+    started_at = datetime.now().isoformat()
 
-def find_smallest_workload_per_unique_ip(jobrefs_per_ip_df: pl.DataFrame, limit: int) -> pl.DataFrame:
-    grouped = (
-        jobrefs_per_ip_df
-        .group_by(["ip", "domain"])
-        .agg([
-            pl.col("job_url").alias("job_urls"),
-            pl.count().alias("remaining_work")
-        ])
-        .sort("remaining_work")
+    result = jobpage_scrape_engine.scrape_ip_for_jobpages(
+        ip=scrape_info['ip'],
+        job_urls=[scrape_info['job_url']],
+        coordinator=coordinator,
+        worker_id=worker_id,
+        rotator=rotator,
     )
 
-    non_null = grouped.filter(pl.col("ip").is_not_null()).unique(subset=["ip"], keep="first")
-    nulls = grouped.filter(pl.col("ip").is_null())
+    logger.info("process_single_ip %s", "saving result") #debug
 
-    return (
-        pl.concat([non_null, nulls])
-        .sort("remaining_work")
-        .head(limit)
-        .to_dicts()
+    db.scrape_sessions.save(
+        domain=None,
+        ip=scrape_info['ip'],
+        vpn_config=rotator.current_config,
+        started_at=started_at,
+        ended_at=datetime.now().isoformat(),
+        requests_made=result.requests_made,
+        jobs_found=result.jobs_found,
+        outcome=result.outcome,
     )
 
-def get_scrape_infos(jobrefs_per_ip_df, limit):
-    """Get scrape_infos for the next batch based smallest workload per unique IP."""
+    return result
 
-    scrape_infos = find_smallest_workload_per_unique_ip(jobrefs_per_ip_df, limit)
-    unique_ips = len(set(r.get('ip') for r in scrape_infos if r.get('ip')))
-    selection_msg = f"Selected {len(scrape_infos)} domains ({unique_ips} unique IPs, smallest-per-ip)"
-    return scrape_infos, selection_msg
 
 def scrape_jobpages_with_vpn_rotation():
     """
-    Process all domains that have a job url in batches with parallel VPN rotation.
-    Continues until all domains have scraped their vacancy.
+    Process all job pages in batches with parallel VPN rotation.
+    Groups by IP to avoid hitting endpoints too much.
     """
     batch_num = 0
 
     while True:
-        # you want a count of vacancies per IP, companies don't matter anymore I think
-        jobrefs_per_ip_df = db.jobs.refs_per_ip_df()
-        requests_per_ip = (
-            jobrefs_per_ip_df.group_by("ip")
-            .agg(pl.col("job_id").n_unique().alias("job_count"))
-            .sort("job_count", descending=True)
-        )
+        # jobrefs_per_ip_df = db.jobs.refs_per_ip_df()
+        jobrefs = db.jobs.refs_domains_evenly_spaced()
 
-        if len(jobrefs_per_ip_df) == 0:
+        if len(jobrefs) == 0:
             logger.info("\nAll job pages fetched!")
             break
 
         batch_num += 1
+
+        scrape_infos = get_scrape_infos(jobrefs, MAX_PARALLEL_IPS)
+        total_jobs = scrape_infos.height
+
         logger.info(f"\n{'='*60}")
-        logger.info(f"Batch {batch_num}: {len(jobrefs_per_ip_df)} job pages (VPN rotation)")
+        logger.info(f"Batch {batch_num} for {total_jobs} job pages")
         logger.info(f"{'='*60}")
 
-        scrape_infos, selection_msg = get_scrape_infos(jobrefs_per_ip_df, MAX_PARALLEL_IPS)
-
-        results = run_with_vpn_rotation(
-            rows=rows,
-            process_row=process_jobpage_row,
-            request_tracker=...,
-            vpn_configs=vpn_configs,
-            max_workers=max_workers,
-            get_row_label=lambda r: r['job_url'],
+        run_with_vpn_rotation(
+            rows=scrape_infos.to_dicts(),
+            process_row=process_single_ip,
+            vpn_configs=vpn_client.list_configs(),
+            request_tracker=jobpage_scrape_engine.REQUEST_TRACKER,
+            max_workers=MAX_PARALLEL_IPS,
+            get_row_label=lambda r: r['ip']
         )
-
-        succeeded = sum(1 for r in results if r and r.get('outcome') == 'success')
-        failed = len(results) - succeeded
-        logger.info(f"\nBatch {batch_num} done: {succeeded} succeeded, {failed} failed")
 
     logger.info("\nDone!")
 
@@ -137,17 +102,15 @@ def build_parser():
 
 
 def main():
+    setup_logging()
     args = build_parser().parse_args()
 
     if args.cmd == "status":
-        total, fetched, remaining = get_status(domain=args.domain)
+        stats = db.status.job_summary_stats()  # TODO: implement this
         logger.info("Job Page Status:")
-        logger.info(f"  Total:     {total}")
-        logger.info(f"  Fetched:   {fetched}")
-        logger.info(f"  Remaining: {remaining}")
+        logger.info(f"  {stats}")
         return
 
-    # Default: run with VPN rotation
     scrape_jobpages_with_vpn_rotation()
 
 

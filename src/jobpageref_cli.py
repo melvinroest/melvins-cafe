@@ -13,7 +13,7 @@ from logging_utils import setup_logging
 # This program discovers job references. It does not attempt to scrape the jobs themselves.
 # For that: see jobpage_scrape.py
 
-MAX_PARALLEL_DOMAINS = 20  # number of domains to process in parallel
+MAX_PARALLEL_DOMAINS = 20  # Default = 20
 BATCH_SIZE = jobpageref_scrape_engine.BATCH_SIZE
 
 _FULL_POLARS_CONFIG = pl.Config(
@@ -107,9 +107,9 @@ def process_single_domain(scrape_info, coordinator, worker_id, rotator):
         vpn_config=rotator.current_config,
         started_at=started_at,
         ended_at=datetime.now().isoformat(),
-        requests_made=result.get("requests_made", 0) if result else 0,
-        jobs_found=result.get("jobs_found", 0) if result else 0,
-        outcome=result.get("outcome", "unknown") if result else "error",
+        requests_made=result.requests_made,
+        jobs_found=result.jobs_found,
+        outcome=result.outcome,
     )
 
     return result
