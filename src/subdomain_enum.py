@@ -1,11 +1,10 @@
-#!/usr/bin/env python3
 """
 Subdomain Enumeration Script
 Combines multiple tools and APIs for comprehensive subdomain discovery
 
 API Keys: Set these environment variables for additional sources:
   - VIRUSTOTAL_API_KEY
-  - SECURITYTRAILS_API_KEY  
+  - SECURITYTRAILS_API_KEY
   - SHODAN_API_KEY
   - CHAOS_API_KEY
 """
@@ -349,24 +348,24 @@ def run_dnsdumpster(domain):
     print("[*] Querying DNSDumpster...")
     try:
         session = requests.Session()
-        
+
         # Get the page first to obtain JWT token
         url = "https://dnsdumpster.com/"
         headers = {
             "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"
         }
         response = session.get(url, headers=headers, timeout=30)
-        
+
         if response.status_code != 200:
             return {"status": "error", "tool": "dnsdumpster", "error": f"HTTP {response.status_code}", "results": set()}
-        
+
         # Extract JWT token from hx-headers attribute
         jwt_match = re.search(r'hx-headers=\'\{"Authorization":\s*"([^"]+)"\}\'', response.text)
         if not jwt_match:
             return {"status": "error", "tool": "dnsdumpster", "error": "no JWT token found", "results": set()}
-        
+
         jwt_token = jwt_match.group(1)
-        
+
         # Make the API request
         api_url = "https://api.dnsdumpster.com/htmld/"
         api_headers = {
@@ -376,9 +375,9 @@ def run_dnsdumpster(domain):
             "Origin": "https://dnsdumpster.com",
             "Referer": "https://dnsdumpster.com/"
         }
-        
+
         response = session.post(api_url, data={"target": domain}, headers=api_headers, timeout=30)
-        
+
         if response.status_code == 200:
             subs = set()
             # Parse HTML response for subdomains
@@ -407,7 +406,7 @@ def run_virustotal(domain):
     api_key = API_KEYS.get("virustotal")
     if not api_key:
         return {"status": "error", "tool": "virustotal", "error": "no API key (set VIRUSTOTAL_API_KEY)", "results": set()}
-    
+
     print("[*] Querying VirusTotal...")
     try:
         url = f"https://www.virustotal.com/vtapi/v2/domain/report?apikey={api_key}&domain={domain}"
@@ -437,7 +436,7 @@ def run_securitytrails(domain):
     api_key = API_KEYS.get("securitytrails")
     if not api_key:
         return {"status": "error", "tool": "securitytrails", "error": "no API key (set SECURITYTRAILS_API_KEY)", "results": set()}
-    
+
     print("[*] Querying SecurityTrails...")
     try:
         url = f"https://api.securitytrails.com/v1/domain/{domain}/subdomains"
@@ -467,7 +466,7 @@ def run_shodan(domain):
     api_key = API_KEYS.get("shodan")
     if not api_key:
         return {"status": "error", "tool": "shodan", "error": "no API key (set SHODAN_API_KEY)", "results": set()}
-    
+
     print("[*] Querying Shodan...")
     try:
         url = f"https://api.shodan.io/dns/domain/{domain}?key={api_key}"
@@ -507,7 +506,7 @@ def run_chaos(domain):
     api_key = API_KEYS.get("chaos")
     if not api_key:
         return {"status": "error", "tool": "chaos", "error": "no API key (set CHAOS_API_KEY)", "results": set()}
-    
+
     print("[*] Querying Chaos...")
     try:
         url = f"https://dns.projectdiscovery.io/dns/{domain}/subdomains"
@@ -545,7 +544,7 @@ def run_dnsx(subdomains):
     print("[*] Validating with dnsx...")
     if not subdomains:
         return set()
-    
+
     try:
         input_data = "\n".join(subdomains)
         result = subprocess.run(
@@ -576,29 +575,29 @@ def print_report(tool_results):
     print("\n" + "=" * 60)
     print("TOOL REPORT")
     print("=" * 60)
-    
+
     ok_tools = []
     failed_tools = []
-    
+
     for result in tool_results:
         tool = result["tool"]
         status = result["status"]
         count = len(result["results"])
-        
+
         if status == "ok":
             ok_tools.append((tool, count))
         else:
             error = result.get("error", "unknown error")
             failed_tools.append((tool, error))
-    
+
     # Print successful tools sorted by results
     for tool, count in sorted(ok_tools, key=lambda x: -x[1]):
         print(f"  ✓ {tool:<15} found {count} subdomains")
-    
+
     # Print failed tools
     for tool, error in failed_tools:
         print(f"  ✗ {tool:<15} FAILED ({error})")
-    
+
     print("=" * 60)
 
 
@@ -606,9 +605,9 @@ def print_unique_per_tool(tool_results):
     """Show which subdomains are unique to each tool"""
     print("\nUNIQUE FINDINGS PER TOOL:")
     print("-" * 60)
-    
+
     all_results = {r["tool"]: r["results"] for r in tool_results if r["status"] == "ok"}
-    
+
     unique_counts = []
     for tool, subs in all_results.items():
         other_subs = set()
@@ -617,7 +616,7 @@ def print_unique_per_tool(tool_results):
                 other_subs.update(other_results)
         unique = subs - other_subs
         unique_counts.append((tool, unique))
-    
+
     # Sort by unique count descending
     for tool, unique in sorted(unique_counts, key=lambda x: -len(x[1])):
         if unique:
@@ -731,12 +730,12 @@ def main():
 
     # Sort and save
     sorted_subs = sorted(live_subs)
-    
+
     with open(output_file, "w") as f:
         f.write("\n".join(sorted_subs))
-    
+
     print(f"\n[+] Results saved to: {output_file}")
-    
+
     if args.verbose:
         print("\n[+] All subdomains found:")
         for sub in sorted_subs:

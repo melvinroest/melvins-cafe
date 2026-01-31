@@ -27,41 +27,6 @@ class VPNCooldownTracker:
         # {config: True} - VPNs that are completely broken (SSL errors, etc)
         self.bad_vpns = set()
 
-    @classmethod
-    def get_latest_session_times(cls, db_path=None):
-        """
-        Return latest started_at and ended_at timestamps per VPN config.
-
-        Uses scrape_sessions table in avature_jobs.db.
-        Returns: {vpn_config: {"last_started_at": str | None, "last_ended_at": str | None}}
-        """
-        try:
-            from db import get_connection
-        except Exception as e:
-            logger.warning(f"Could not import db.get_connection: {e}")
-            return {}
-
-        conn = get_connection(db_path) if db_path else get_connection()
-        try:
-            cursor = conn.execute("""
-                SELECT
-                    vpn_config,
-                    MAX(started_at) AS last_started_at,
-                    MAX(ended_at) AS last_ended_at
-                FROM scrape_sessions
-                WHERE vpn_config IS NOT NULL
-                GROUP BY vpn_config
-            """)
-            rows = cursor.fetchall()
-        finally:
-            conn.close()
-
-        return {
-            row[0]: {"last_started_at": row[1], "last_ended_at": row[2]}
-            for row in rows
-            if row[0]
-        }
-
     def record_usage(self, config, ips):
         """Record that a config was used for a set of IPs."""
         now = time.time()

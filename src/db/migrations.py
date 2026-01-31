@@ -3,7 +3,10 @@
 Database migrations for avature_jobs.db
 Run with: python migrations.py <migration_name>
 """
-from db import get_connection
+import logging
+from .client import get_connection
+
+logger = logging.getLogger(__name__)
 
 
 def migration_001_add_skip_columns():
@@ -18,17 +21,17 @@ def migration_001_add_skip_columns():
 
     if 'canonical_domain' not in columns:
         conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN canonical_domain TEXT")
-        print("Added canonical_domain column")
+        logger.info("Added canonical_domain column")
     if 'skip' not in columns:
         conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN skip BOOLEAN DEFAULT 0")
-        print("Added skip column")
+        logger.info("Added skip column")
     if 'skip_reason' not in columns:
         conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN skip_reason TEXT")
-        print("Added skip_reason column")
+        logger.info("Added skip_reason column")
 
     # Set canonical_domain to domain for existing rows where it's NULL
     result = conn.execute("UPDATE avature_domains_xml_stats SET canonical_domain = domain WHERE canonical_domain IS NULL")
-    print(f"Set canonical_domain for {result.rowcount} rows")
+    logger.info(f"Set canonical_domain for {result.rowcount} rows")
 
     conn.commit()
 
@@ -44,11 +47,11 @@ def migration_001_add_skip_columns():
             WHERE domain = NEW.domain;
         END
     """)
-    print("Created trigger set_canonical_domain")
+    logger.info("Created trigger set_canonical_domain")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_002_add_jobs_discovery_completed_at():
@@ -63,13 +66,13 @@ def migration_002_add_jobs_discovery_completed_at():
 
     if 'jobs_discovery_completed_at' not in columns:
         conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN jobs_discovery_completed_at TEXT")
-        print("Added jobs_discovery_completed_at column")
+        logger.info("Added jobs_discovery_completed_at column")
     else:
-        print("Column jobs_discovery_completed_at already exists")
+        logger.info("Column jobs_discovery_completed_at already exists")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_003_add_discovered_via():
@@ -85,13 +88,13 @@ def migration_003_add_discovered_via():
 
     if 'discovered_via' not in columns:
         conn.execute("ALTER TABLE avature_job_details ADD COLUMN discovered_via TEXT")
-        print("Added discovered_via column")
+        logger.info("Added discovered_via column")
     else:
-        print("Column discovered_via already exists")
+        logger.info("Column discovered_via already exists")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_004_add_last_probed_id():
@@ -106,13 +109,13 @@ def migration_004_add_last_probed_id():
 
     if 'last_probed_id' not in columns:
         conn.execute("ALTER TABLE avature_domains_xml_stats ADD COLUMN last_probed_id INTEGER")
-        print("Added last_probed_id column")
+        logger.info("Added last_probed_id column")
     else:
-        print("Column last_probed_id already exists")
+        logger.info("Column last_probed_id already exists")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_005_add_domain_ips():
@@ -130,11 +133,11 @@ def migration_005_add_domain_ips():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    print("Created domain_ips table")
+    logger.info("Created domain_ips table")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_006_add_ips_table():
@@ -151,7 +154,7 @@ def migration_006_add_ips_table():
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    print("Created ips table")
+    logger.info("Created ips table")
 
     # Populate with initial analysis
     ip_analysis = [
@@ -191,11 +194,11 @@ def migration_006_add_ips_table():
             INSERT OR IGNORE INTO ips (ip, comment) VALUES (?, ?)
         """, (ip, comment))
 
-    print(f"Inserted {len(ip_analysis)} IP analyses")
+    logger.info(f"Inserted {len(ip_analysis)} IP analyses")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_007_rename_description_column():
@@ -214,15 +217,15 @@ def migration_007_rename_description_column():
             ALTER TABLE avature_job_details
             RENAME COLUMN description TO xml_feed_description
         """)
-        print("Renamed description -> xml_feed_description")
+        logger.info("Renamed description -> xml_feed_description")
     elif 'xml_feed_description' in columns:
-        print("Column already named xml_feed_description, skipping")
+        logger.info("Column already named xml_feed_description, skipping")
     else:
-        print("Neither column exists, skipping")
+        logger.info("Neither column exists, skipping")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
 
 
 def migration_008_add_scrape_sessions():
@@ -245,11 +248,30 @@ def migration_008_add_scrape_sessions():
             outcome TEXT
         )
     """)
-    print("Created scrape_sessions table")
+    logger.info("Created scrape_sessions table")
 
     conn.commit()
     conn.close()
-    print("Migration complete")
+    logger.info("Migration complete")
+
+
+def migration_009_fix_requests_made_zeros():
+    """
+    Set requests_made to NULL where it was incorrectly recorded as 0.
+    Executed: 2026-01-31
+    """
+    conn = get_connection()
+
+    conn.execute("""
+        UPDATE scrape_sessions
+        SET requests_made = NULL
+        WHERE requests_made = 0
+    """)
+    logger.info("Set requests_made to NULL where it was 0")
+
+    conn.commit()
+    conn.close()
+    logger.info("Migration complete")
 
 
 MIGRATIONS = {
@@ -261,6 +283,7 @@ MIGRATIONS = {
     "006_add_ips_table": migration_006_add_ips_table,
     "007_rename_description_column": migration_007_rename_description_column,
     "008_add_scrape_sessions": migration_008_add_scrape_sessions,
+    "009_fix_requests_made_zeros": migration_009_fix_requests_made_zeros,
 }
 
 
@@ -268,13 +291,13 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) < 2:
-        print("Available migrations:")
+        logger.info("Available migrations:")
         for name in MIGRATIONS:
-            print(f"  {name}")
-        print("\nUsage: python migrations.py <migration_name>")
+            logger.info(f"  {name}")
+        logger.info("\nUsage: python migrations.py <migration_name>")
     else:
         name = sys.argv[1]
         if name in MIGRATIONS:
             MIGRATIONS[name]()
         else:
-            print(f"Unknown migration: {name}")
+            logger.info(f"Unknown migration: {name}")

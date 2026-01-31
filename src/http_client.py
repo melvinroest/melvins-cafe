@@ -13,10 +13,12 @@ HEADERS = {
 
 
 class RequestTracker:
-    """Thread-safe request counter for tracking scraping rate."""
+    """Thread-safe request counter for tracking scraping rate for rate limits.
+    Also tracks total count."""
 
     def __init__(self):
         self._count = 0
+        self._total_count = 0
         self._lock = threading.Lock()
         self._start_time = None
 
@@ -26,6 +28,7 @@ class RequestTracker:
             if self._start_time is None:
                 self._start_time = time.time()
             self._count += 1
+            self._total_count += 1
 
     def get_stats(self):
         """Get current request rate stats. Returns (count, rate_per_second)."""
@@ -39,6 +42,11 @@ class RequestTracker:
     def get_count(self):
         """Get current request count."""
         with self._lock:
+            return self._total_count
+
+    def get_total_count(self):
+        """Get total request count."""
+        with self._lock:
             return self._count
 
     def reset(self):
@@ -46,8 +54,6 @@ class RequestTracker:
         with self._lock:
             self._count = 0
             self._start_time = None
-
-
 class TrackedSession:
     """
     A requests.Session that auto-logs to a RequestTracker.
@@ -89,18 +95,3 @@ class TrackedSession:
         if track:
             self.tracker.log_request()
         return self.session.get(url, **kwargs)
-
-
-# Global tracker instance for convenience
-request_tracker = RequestTracker()
-
-
-def create_tracked_session(domain: str = None, tracker: RequestTracker = None) -> TrackedSession:
-    """
-    Create a TrackedSession with optional domain warm-up.
-
-    Args:
-        domain: Domain to warm up (hit /careers for cookies)
-        tracker: RequestTracker to use (defaults to global request_tracker)
-    """
-    return TrackedSession(tracker or request_tracker, domain)

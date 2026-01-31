@@ -4,7 +4,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 VPN_ROTATION_THRESHOLD = 99
-class RotationCoordinator:
+class VPNRotationCoordinator:
     """
     Coordinates VPN rotation across parallel domain workers.
 

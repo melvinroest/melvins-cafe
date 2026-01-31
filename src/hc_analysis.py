@@ -23,13 +23,13 @@ def _():
 
     # My own stuff
     import xml_parser
-    import db
+    import db_client as db
     import importlib
     import vpn
     importlib.reload(xml_parser)
     from xml_parser import parse_xml_feed, parse_jobs_from_response, get_vacancy_ids_from_xml_items, get_job_detail_urls
     importlib.reload(db)
-    from db import get_connection, q
+    from src.db.client import get_connection, query_to_polars
     importlib.reload(vpn)
     from vpn import vpn_client
 
@@ -233,14 +233,14 @@ def _(domain, ds_filtered, get_connection, pl, socket):
 
     def save_ip_mappings(df):
         conn = get_connection()
-        for row in df.iter_rows(named=True):                                
-            conn.execute("""  
-                INSERT OR REPLACE INTO domain_ips (domain, ip)                                       
-                VALUES (?, ?)                        
-            """, (row['domain'], row['ip']))                                           
-        conn.commit()                                        
-        conn.close()            
-        print(f"Saved {len(df)} domain IPs")                                              
+        for row in df.iter_rows(named=True):
+            conn.execute("""
+                INSERT OR REPLACE INTO domain_ips (domain, ip)
+                VALUES (?, ?)
+            """, (row['domain'], row['ip']))
+        conn.commit()
+        conn.close()
+        print(f"Saved {len(df)} domain IPs")
 
     # save_ip_mappings(_ip_df)
 
@@ -363,23 +363,23 @@ def _(
 
     # Get the bounds of all the vacancy ids
     def get_id_range(domain, verbose=True):
-    
+
         def log(msg):
             if verbose:
                 print(msg)
-    
+
         session = requests.Session()
         session.headers.update(_HEADERS)
-    
+
         # First hit the base page to get cookies
         try:
             session.get(f"https://{domain}/careers", timeout=10)
         except:
             pass
-    
+
         all_ids = set()
         all_pub_dates = []
-    
+
         log(f"[{domain}] Fetching default feed...")
         url = f"https://{domain}/careers/SearchJobs/feed/"
         try:
@@ -396,13 +396,13 @@ def _(
                 log(f"  Default feed: {len(ids)} items, IDs {min(ids):,} - {max(ids):,}")
         except Exception as e:
             log(f"  Default feed: error - {e}")
-    
+
         if not all_ids:
             return {"domain": domain, "error": "No IDs found"}
-    
+
         min_id = min(all_ids)
         initial_count = len(all_ids)
-    
+
         if initial_count < 20:
             log(f"  Complete: only {initial_count} items found")
             return {
@@ -413,7 +413,7 @@ def _(
                 "estimated_max_id": max(all_ids),
                 "highest_pub_date": max(all_pub_dates) if all_pub_dates else None,
             }
-    
+
         log(f"  Probing recent dates...")
         for days_ago in range(10): # Go for 10 days ago
             date = datetime.now() - timedelta(days=days_ago)
@@ -437,7 +437,7 @@ def _(
                         log(f"  {date_str}: no items")
             except Exception as e:
                 log(f"  {date_str}: error - {e}")
-    
+
         highest_pub_date = None
         if all_pub_dates:
             try:
@@ -447,9 +447,9 @@ def _(
                 highest_pub_date = max(parsed_dates).strftime("%Y-%m-%d")
             except:
                 highest_pub_date = max(all_pub_dates)
-    
+
         log(f"  Done: {len(all_ids)} unique IDs, range {min_id:,} - {max(all_ids):,}, highest pubDate: {highest_pub_date}")
-    
+
         return {
             "domain": domain,
             "complete": False,
@@ -467,45 +467,45 @@ def _(ThreadPoolExecutor, as_completed, get_id_range, pl):
     def get_estimated_address_space(domains, batch_size=20):
         # vpn_cycle = cycle(CONFIGS)
         all_results = []
-    
+
         for batch_start in range(0, len(domains), batch_size):
             batch = domains[batch_start:batch_start + batch_size]
-        
+
             # Switch VPN
             # vpn_down(WG_DIR)
             # config = next(vpn_cycle)
             # vpn_up(config, WG_DIR)
             # print(f"\n[VPN: {config}] Processing batch {batch_start}-{batch_start + len(batch)}")
-        
+
             # Process batch
             with ThreadPoolExecutor(max_workers=batch_size) as executor:
                 futures = {executor.submit(get_id_range, d, False): d for d in batch}
-            
+
                 for future in as_completed(futures):
                     all_results.append(future.result())
-        
+
             print(f"Batch complete: {len(all_results)}/{len(domains)}")
-    
+
         # vpn_down(WG_DIR)
-    
+
         df = pl.DataFrame(all_results)
-    
+
         # Summary
         errors = df.filter(pl.col("error").is_not_null())
         complete = df.filter(pl.col("complete") == True)
         incomplete = df.filter((pl.col("complete") == False) | (pl.col("complete").is_null()))
-    
+
         print(f"\n--- Summary ---")
         print(f"Total: {len(df)}")
         print(f"Errors: {len(errors)}")
         print(f"Complete (<20 items): {len(complete)}")
         print(f"Incomplete (20+ items): {len(incomplete.filter(pl.col('error').is_null()))}")
-    
+
         if len(errors) > 0:
             print(f"\nFailed domains:")
             for row in errors.iter_rows(named=True):
                 print(f"  {row['domain']}: {row['error']}")
-    
+
         return df
 
     # df_ranges = get_estimated_address_space(ds_filtered['domain'].to_list())
@@ -516,7 +516,7 @@ def _(ThreadPoolExecutor, as_completed, get_id_range, pl):
 def _(get_connection, pl):
     def save_avature_domains_xml_stats(df: pl.DataFrame):
         conn = get_connection()
-    
+
         # Rename columns to match the table schema
         df_to_save = df.select([
             pl.col("domain"),
@@ -527,11 +527,11 @@ def _(get_connection, pl):
             pl.col("address_space"),
             pl.col("unique_ids_found").alias("density")
         ])
-    
+
         # INSERT OR IGNORE prevents overwriting existing rows
         for row in df_to_save.iter_rows(named=True):
             conn.execute("""
-                INSERT OR IGNORE INTO avature_domains_xml_stats 
+                INSERT OR IGNORE INTO avature_domains_xml_stats
                 (domain, is_complete, est_min_id, est_max_id, highest_pub_date, address_space, density)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
             """, (
@@ -543,7 +543,7 @@ def _(get_connection, pl):
                 row["address_space"],
                 row["density"]
             ))
-    
+
         conn.commit()
         conn.close()
 
@@ -552,8 +552,8 @@ def _(get_connection, pl):
 
 
 @app.cell
-def _(pl, q):
-    avature_domains_xml_stats = q('SELECT * FROM avature_domains_xml_stats')
+def _(pl, query_to_polars):
+    avature_domains_xml_stats = query_to_polars('SELECT * FROM avature_domains_xml_stats')
     avature_domains_xml_stats.filter(pl.col('is_complete') == False)
     return
 

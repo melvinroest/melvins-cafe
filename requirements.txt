@@ -1,0 +1,4 @@
+marimo
+polars
+requests
+xmltodict

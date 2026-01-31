@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 VPN Diagnostics Script
 Tests each VPN config for connectivity and DNS resolution.

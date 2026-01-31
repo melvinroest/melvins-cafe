@@ -1,9 +1,11 @@
-from db import q
+import polars as pl
+
+from .client import query_to_polars
 
 
-def q_get_discovery_status_stats():
+def jobref_summary_stats() -> pl.DataFrame:
     """Return aggregate discovery status counts."""
-    return q("""
+    return query_to_polars("""
         SELECT
             COUNT(*) as total,
             SUM(CASE WHEN jobs_discovery_completed_at IS NOT NULL THEN 1 ELSE 0 END) as completed,
@@ -15,9 +17,9 @@ def q_get_discovery_status_stats():
     """)
 
 
-def q_get_remaining_ids_df():
+def jobref_remaining_ids_per_domain() -> pl.DataFrame:
     """Return remaining IDs per domain for estimating batches."""
-    return q("""
+    return query_to_polars("""
         SELECT
             domain,
             CASE

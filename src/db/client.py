@@ -1,18 +1,23 @@
 # db.py
 import sqlite3
+from contextlib import contextmanager
+
 import polars as pl
 
 DB_PATH = "avature_jobs.db"
 
 def _init_db():
     conn = sqlite3.connect(DB_PATH)
-    
+    create_schema(conn)
+    conn.close()
+
+def create_schema(conn):
     conn.execute("""
         CREATE TABLE IF NOT EXISTS domains (
             domain TEXT PRIMARY KEY
         )
     """)
-    
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS domain_status (
             domain TEXT PRIMARY KEY,
@@ -60,7 +65,7 @@ def _init_db():
             PRIMARY KEY (domain, job_id),
             FOREIGN KEY (domain) REFERENCES avature_domains_xml_stats(domain)
         )
-        """)
+    """)
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS domain_ips (
@@ -68,7 +73,7 @@ def _init_db():
             ip TEXT NOT NULL,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
-        """)
+    """)
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS ips (
@@ -76,7 +81,7 @@ def _init_db():
             comment TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
-        """)
+    """)
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS scrape_sessions (
@@ -90,19 +95,32 @@ def _init_db():
             jobs_found INTEGER,
             outcome TEXT
         )
-        """)
+    """)
     conn.commit()
 
-    conn.close()
-
 def get_connection(db_path: str = DB_PATH) -> sqlite3.Connection:
+    """Get a raw connection. Caller is responsible for closing."""
     return sqlite3.connect(db_path)
 
-def q(query):
-    conn = get_connection()
-    df = pl.read_database(query, conn)
-    conn.close()
-    return df
+@contextmanager
+def connection(db_path: str = DB_PATH):
+    """Context manager for database connections."""
+    conn = sqlite3.connect(db_path)
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+def execute(query, params=()):
+    """Execute a single statement and commit."""
+    with connection() as conn:
+        conn.execute(query, params)
+        conn.commit()
+
+def query_to_polars(query) -> pl.DataFrame:
+    """Query and return as Polars DataFrame."""
+    with connection() as conn:
+        return pl.read_database(query, conn)
 
 # Initialize on import
 _init_db()
