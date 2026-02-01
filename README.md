@@ -1,8 +1,8 @@
 # The Creation of Melvin's Cafe
 
-![Melvin's café](image.png)
+![Melvin's Cafe](image.png)
 
-The creation of Melvin's café started as a challenge. But then I just grew whimsical and creative at the end as you can see by the image!
+The creation of Melvin's Cafe started as a challenge. But then I just grew whimsical and creative at the end as you can see by the image!
 
 ## I just wanna run things!
 Alright, here is what I've made in chronological order.
@@ -17,8 +17,8 @@ python src/jobpage_cli.py       # get the actual vacancies once you've collected
                                 # get the full inventory for the biggest sites. I scrape slow per domain on purpose
 ```
 
-## Give me the data now!
-I sent a Google Drive link. It's a bit much for a Github repo.
+## I'd love to see the data ❤️
+I sent a Google Drive link. It's a bit much for a Github repo. But there's also a parquet file in `deliverables`.
 
 ## How I approached the problem
 I played around a lot with the XML feed. I don't know why but I felt like it had to work, so I was determined on making it work. Eventually If found you could do: `/SearchJobs/"1" OR "2" OR "3" OR "4"/feed/` and it would search for all the IDs. It took me a long time to figure it out and to verify that it worked well enough. I kind of viewed this approach as if one is scanning for "valid addresses" in "memory". Similar techniques happen at the level of hardware analysis.
@@ -94,4 +94,13 @@ Here it is:
 ## Why did I go above 24 hours?
 I simply had fun. I didn't do it for you. I did it for myself. I find in programming there must be fun, hence I do challenges my way. Also, I felt challenged in all the right ways and was learning a lot. Many things that you see in this codebase were things I vaguely knew about. Now I know much more about them.
 
-Also, if you look at the pure coding + refactoring part: that took 21 hours. Sometimes reverse engineering an API will take long, sometimes it'll be quick (I got a fun story on that one).
+Also, if you look at the pure coding + refactoring part: that took 21 hours. Sometimes reverse engineering an API will take long, sometimes it'll be quick (I got a fun story on that one). It's not fully clear if each hour should be fully be accounted for this challenge.
+
+## Reflections
+I've learned a lot in this challenge. If I'd need to do something similar, I could set up something similar way quicker. It also shows me what areas I'd need to work on to be much better at this job. It was a lot of fun to dive a bit deeper into VPN internals other than "I have a VPN subscription". It was also fun to write multi-threaded code. While I've had to know how to implement my own locks and atomic operations, I've never needed to truly think about those things during my career. It's something I found a bit of a shame as I loved Maurice Herlihy's course on it.
+
+Also feeling **the desperate need** to think about software architecture was refreshing. I'm a simple person, I write simple code. I only start to write more complex code when the situation requires me to. It was clear to me that the situation required me to think a bit on how to structure this project. Only one coding challenge (way back in the day) has done this.
+
+It was fun, it was a great learning experience. I don't really mind too much what comes from this. This challenge has shown me that I'm fit for the job. I may or may not be the best candidate, but regardless, I'm fit for the job.
+
+With that said, I would love to have a chat to discuss ideas! Not for job related purposed but just for the love of the game! I don't think you have my Zipf's law word cloud feature in hiring.cafe (I'm not sure if one should exactly want to but besides the point, haha).
