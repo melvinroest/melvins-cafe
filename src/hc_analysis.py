@@ -23,18 +23,26 @@ def _():
 
     # My own stuff
     import xml_parser
-    import db_client as db
     import importlib
     import vpn
+
     importlib.reload(xml_parser)
-    from xml_parser import parse_xml_feed, parse_jobs_from_response, get_vacancy_ids_from_xml_items, get_job_detail_urls
+    from xml_parser import (
+        parse_xml_feed,
+        parse_jobs_from_response,
+        get_vacancy_ids_from_xml_items,
+        get_job_detail_urls,
+    )
+    import db
+
     importlib.reload(db)
-    from src.db.client import get_connection, query_to_polars
+    from db.client import get_connection, query_to_polars
+
     importlib.reload(vpn)
     from vpn import vpn_client
 
     WG_DIR = os.path.expanduser("~/wireguard")
-    CONFIGS = [f for f in os.listdir(WG_DIR) if f.endswith('.conf')]
+    CONFIGS = [f for f in os.listdir(WG_DIR) if f.endswith(".conf")]
     return (
         ThreadPoolExecutor,
         as_completed,
@@ -45,7 +53,7 @@ def _():
         parse_jobs_from_response,
         parse_xml_feed,
         pl,
-        q,
+        query_to_polars,
         requests,
         socket,
         timedelta,
@@ -54,7 +62,8 @@ def _():
 
 @app.cell(hide_code=True)
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # Scraping Methodology
 
     ## Architecture Of The Codebase
@@ -85,28 +94,35 @@ def _(mo):
 
     I'm having a lot of fun with it. This is the first time I've ever scraped at scale. The lessons are useful, especially the VPN rotation things. I held off doing that for a long time as I first didn't want to go that route but I saw it was inevitable and would make my life a lot easier.
 
+    I later also decided to refactor my code to make it a bit more readable. I was rushing the whole time up until now. Refactoring took a long time but was worth it.
+
     ## Scraping The Individual Job Postings
-    To be continued.
+    I did this by leveraging my code architecture from scraping all the `JobDetail` URLs. I left it at doing one request per domain per VPN rotation. So 100 domains would be 1 request to each domain at the same time before I'd rotate VPNs totalling 100 requests per rotation. I could've implemented a burst feature (e.g. 50 requests, rotate, 50 requests, rotate, all on one domain) but I felt like I ran out of time to do that for this challenge. I probably will do it in my free time because I am that curious!
+
+    I purposefully did not do anything regarding `202` and the `challenge.js` AWS throws at you. I think it's legal but I'm not fully sure. While I'd love to run a PlayWright, Selenium or Puppeteer script to look human-like, I decided to skip that this time. Fun fact, I did have a [small talk about Selenium once](https://youtube.com/watch?si=g12m7aZtDWtMMgwJ&t=2270&v=FeFrt-kdvms&feature=youtu.be) (pun intended).
+
+    It is important to note when I was at this stage, I did not use the notebook at all anymore. You can also read that at the end of this notebook. The notebook was simply for exploration purposes. And initially, it was also used for scraping purposes as I like interactive coding in the beginning to start things off.
 
     **Footnotes**
 
     [1] https://mckinsey.avature.net/ is interesting and very custom for example. To find out the job board exists you could do https://mckinsey.avature.net/careers/RelatedJobs/feed/. It seems whenever there's a feed with an item, it's a vacancy, even if it isn't `JobDetail` specifically. But I haven't focused on URLs like this.
-    """)
+    """
+    )
     return
 
 
 @app.cell(hide_code=True)
 def _(pl):
     files = {
-        'urls': 'urls.txt',
-        'ca': 'canada.txt',
-        'fr': 'france.txt',
-        'de': 'germany.txt',
-        'jp': 'japan.txt',
-        'au': 'australia.txt',
-        'usa': 'usa_ma.txt',
-        'ava': 'avature_subs.txt',
-        'ava2': 'avature_subs2.txt',
+        "urls": "urls.txt",
+        "ca": "canada.txt",
+        "fr": "france.txt",
+        "de": "germany.txt",
+        "jp": "japan.txt",
+        "au": "australia.txt",
+        "usa": "usa_ma.txt",
+        "ava": "avature_subs.txt",
+        "ava2": "avature_subs2.txt",
     }
 
     # Load and tag each source
@@ -114,38 +130,40 @@ def _(pl):
     for key, filename in files.items():
         with open(f"datalake/{filename}") as f:
             lines = [line.strip() for line in f if line.strip()]
-            df = pl.DataFrame({'raw': lines})
+            df = pl.DataFrame({"raw": lines})
 
             # Extract domain from URLs for urls.txt, others are already domains
-            if key == 'urls':
+            if key == "urls":
                 df = df.with_columns(
-                    pl.col('raw').str.extract(r'https?://([^/?]+)', 1).alias('domain')
-                ).drop('raw')
+                    pl.col("raw").str.extract(
+                        r"https?://([^/?]+)", 1).alias("domain")
+                ).drop("raw")
             else:
-                df = df.rename({'raw': 'domain'})
+                df = df.rename({"raw": "domain"})
 
-            frames.append(df.with_columns(pl.lit(True).alias(f'in_{key}')))
+            frames.append(df.with_columns(pl.lit(True).alias(f"in_{key}")))
 
     # Combine all
-    all_domains = pl.concat(frames, how='diagonal').group_by('domain').agg(
-        *[pl.col(f'in_{key}').any().fill_null(False) for key in files.keys()]
+    all_domains = (
+        pl.concat(frames, how="diagonal")
+        .group_by("domain")
+        .agg(*[pl.col(f"in_{key}").any().fill_null(False) for key in files.keys()])
     )
 
     # Count how many sources each domain appears in
-    source_cols = [f'in_{key}' for key in files.keys()]
+    source_cols = [f"in_{key}" for key in files.keys()]
     all_domains = all_domains.with_columns(
-        pl.sum_horizontal(source_cols).alias('source_count')
+        pl.sum_horizontal(source_cols).alias("source_count")
     )
 
     # Stats
     print(f"Total unique domains: {len(all_domains)}")
-    print(all_domains.group_by('source_count').len().sort('source_count'))
+    print(all_domains.group_by("source_count").len().sort("source_count"))
 
     for key in files.keys():
-        others = [f'in_{k}' for k in files.keys() if k != key]
+        others = [f"in_{k}" for k in files.keys() if k != key]
         unique = all_domains.filter(
-            pl.col(f'in_{key}') & ~pl.any_horizontal(others)
-        )
+            pl.col(f"in_{key}") & ~pl.any_horizontal(others))
         print(f"Only in {key}: {len(unique)}")
     return (all_domains,)
 
@@ -153,12 +171,13 @@ def _(pl):
 @app.cell(hide_code=True)
 def _(all_domains, get_connection):
     # Insert unique domains
-    unique_domains = all_domains['domain'].unique().to_list()
+    unique_domains = all_domains["domain"].unique().to_list()
+
     def insert_unique_domains(ud):
         conn = get_connection()
         conn.executemany(
             "INSERT OR IGNORE INTO domains (domain) VALUES (?)",
-            [(d,) for d in unique_domains]
+            [(d,) for d in unique_domains],
         )
         conn.commit()
         conn.close()
@@ -173,9 +192,7 @@ def _(get_connection, pl):
     def get_domain_status():
         conn = get_connection()
         df = pl.read_database(
-            query="SELECT * FROM domain_status",
-            connection=conn
-        )
+            query="SELECT * FROM domain_status", connection=conn)
         conn.close()
         return df
 
@@ -187,10 +204,10 @@ def _(get_connection, pl):
 def _(ds, pl):
     # Filtering the easy ones first, I can always do the sandbox, staging and testing ones later
     ds_filtered = ds.filter(
-        (pl.col('has_careers') == True) &
-        (~pl.col("final_url").str.contains(r"^https?://.*sandbox.*")) &
-        (~pl.col("final_url").str.contains(r"^https?://.*staging.*")) &
-        (~pl.col("final_url").str.contains(r"^https?://.*testing.*"))
+        (pl.col("has_careers") == True)
+        & (~pl.col("final_url").str.contains(r"^https?://.*sandbox.*"))
+        & (~pl.col("final_url").str.contains(r"^https?://.*staging.*"))
+        & (~pl.col("final_url").str.contains(r"^https?://.*testing.*"))
     )
     ds_filtered
     return (ds_filtered,)
@@ -200,7 +217,7 @@ def _(ds, pl):
 def _(domain, ds_filtered, get_connection, pl, socket):
     # Are all instances hosted on the same IP or different ones? Mostly different ones
     _results = {}
-    for _domain in ds_filtered['domain']:
+    for _domain in ds_filtered["domain"]:
         try:
             ip = socket.gethostbyname(_domain)
             _results[_domain] = ip
@@ -208,36 +225,33 @@ def _(domain, ds_filtered, get_connection, pl, socket):
             _results[domain] = "NXDOMAIN"
 
     # Convert results dict to a DataFrame
-    _ip_df = pl.DataFrame({
-        "domain": list(_results.keys()),
-        "ip": list(_results.values())
-    })
+    _ip_df = pl.DataFrame(
+        {"domain": list(_results.keys()), "ip": list(_results.values())}
+    )
 
     # Group by IP and count
     _ip_counts = (
-        _ip_df
-        .group_by("ip")
+        _ip_df.group_by("ip")
         .agg(pl.count().alias("count"))
         .sort("count", descending=True)
     )
 
     _ip_grouped = (
-        _ip_df
-        .group_by("ip")
-        .agg([
-            pl.count().alias("count"),
-            pl.col("domain").alias("domains")
-        ])
+        _ip_df.group_by("ip")
+        .agg([pl.count().alias("count"), pl.col("domain").alias("domains")])
         .sort("count", descending=True)
     )
 
     def save_ip_mappings(df):
         conn = get_connection()
         for row in df.iter_rows(named=True):
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT OR REPLACE INTO domain_ips (domain, ip)
                 VALUES (?, ?)
-            """, (row['domain'], row['ip']))
+            """,
+                (row["domain"], row["ip"]),
+            )
         conn.commit()
         conn.close()
         print(f"Saved {len(df)} domain IPs")
@@ -256,9 +270,9 @@ def _(datetime, ds_filtered, parse_jobs_from_response, parse_xml_feed, pl):
             items, channel = parse_xml_feed(xml_str)
 
             # Get the feed URL from atom:link
-            atom_link = channel.get('atom:link', {})
+            atom_link = channel.get("atom:link", {})
             if isinstance(atom_link, dict):
-                feed_url = atom_link.get('@href')
+                feed_url = atom_link.get("@href")
             else:
                 feed_url = None
 
@@ -267,7 +281,8 @@ def _(datetime, ds_filtered, parse_jobs_from_response, parse_xml_feed, pl):
                 return None, feed_url, None, None, None
 
             ids = [job["job_id"] for job in jobs]
-            pub_dates = [job["pub_date"] for job in jobs if job.get("pub_date")]
+            pub_dates = [job["pub_date"]
+                         for job in jobs if job.get("pub_date")]
             has_pub_date = bool(pub_dates)
             sample_url = jobs[0]["job_url"]
             return ids, feed_url, sample_url, pub_dates, has_pub_date
@@ -281,7 +296,8 @@ def _(datetime, ds_filtered, parse_jobs_from_response, parse_xml_feed, pl):
             parsed = []
             for d in pub_dates:
                 if d:
-                    parsed.append(datetime.strptime(d, "%a, %d %b %Y %H:%M:%S %z"))
+                    parsed.append(datetime.strptime(
+                        d, "%a, %d %b %Y %H:%M:%S %z"))
                 else:
                     return None
             return all(b >= a for a, b in zip(parsed[:-1], parsed[1:]))
@@ -290,8 +306,12 @@ def _(datetime, ds_filtered, parse_jobs_from_response, parse_xml_feed, pl):
 
     # Parse all XMLs
     results = []
-    for _i, (domain, xml_str) in enumerate(zip(ds_filtered['domain'].to_list(), ds_filtered['raw'].to_list())):
-        ids, feed_url, sample_url, pub_dates, has_pub_date = parse_xml_ids(domain, xml_str)
+    for _i, (domain, xml_str) in enumerate(
+        zip(ds_filtered["domain"].to_list(), ds_filtered["raw"].to_list())
+    ):
+        ids, feed_url, sample_url, pub_dates, has_pub_date = parse_xml_ids(
+            domain, xml_str
+        )
 
         n_items = len(ids) if ids else 0
 
@@ -303,47 +323,63 @@ def _(datetime, ds_filtered, parse_jobs_from_response, parse_xml_feed, pl):
             ids_increasing = all(b > a for a, b in zip(ids[:-1], ids[1:]))
             dates_increasing = check_dates_increasing(pub_dates)
 
-        results.append({
-            "idx": _i,
-            "n_items": n_items,
-            "min_id": min(ids) if ids else None,
-            "max_id": max(ids) if ids else None,
-            "ids_increasing": ids_increasing,
-            "has_pub_date": has_pub_date,
-            "dates_increasing": dates_increasing,
-            "feed_url": feed_url,
-            "sample_url": sample_url
-        })
+        results.append(
+            {
+                "idx": _i,
+                "n_items": n_items,
+                "min_id": min(ids) if ids else None,
+                "max_id": max(ids) if ids else None,
+                "ids_increasing": ids_increasing,
+                "has_pub_date": has_pub_date,
+                "dates_increasing": dates_increasing,
+                "feed_url": feed_url,
+                "sample_url": sample_url,
+            }
+        )
 
     results_df = pl.DataFrame(results)
 
     # Filter to only those with enough data
-    sufficient_data = results_df.filter(pl.col('n_items') > 1)
+    sufficient_data = results_df.filter(pl.col("n_items") > 1)
 
-    print(f"Parsed: {results_df.filter(pl.col('n_items') > 0).height} / {len(ds_filtered)}")
+    print(
+        f"Parsed: {results_df.filter(
+            pl.col('n_items') > 0).height} / {len(ds_filtered)}"
+    )
     print(f"Sufficient data (2+ items): {sufficient_data.height}")
-    print(f"Insufficient data (0-1 items): {results_df.filter(pl.col('n_items') <= 1).height}")
-    print(f"IDs always increasing: {sufficient_data.filter(pl.col('ids_increasing') == True).height} / {sufficient_data.height}")
-    print(f"Dates always increasing: {sufficient_data.filter(pl.col('dates_increasing') == True).height} / {sufficient_data.filter(pl.col('dates_increasing').is_not_null()).height}")
+    print(
+        f"Insufficient data (0-1 items): {results_df.filter(
+            pl.col('n_items') <= 1).height}"
+    )
+    print(
+        f"IDs always increasing: {sufficient_data.filter(
+            pl.col('ids_increasing') == True).height} / {sufficient_data.height}"
+    )
+    print(
+        f"Dates always increasing: {sufficient_data.filter(pl.col('dates_increasing') == True).height} / {
+            sufficient_data.filter(pl.col('dates_increasing').is_not_null()).height}"
+    )
     results_df
-    return
+    return (domain,)
 
 
 @app.cell
 def _(ds_filtered, parse_jobs_from_response):
-    parse_jobs_from_response(ds_filtered['domain'][0], ds_filtered['raw'][0])
+    parse_jobs_from_response(ds_filtered["domain"][0], ds_filtered["raw"][0])
     return
 
 
 @app.cell
 def _(ds_filtered):
-    ds_filtered['raw'][0]
+    ds_filtered["raw"][0]
     return
 
 
 @app.cell
 def _(ds_filtered, parse_jobs_from_response):
-    parse_jobs_from_response(ds_filtered['domain'][0], ds_filtered['raw'][0])[0]['job_url']
+    parse_jobs_from_response(ds_filtered["domain"][0], ds_filtered["raw"][0])[0][
+        "job_url"
+    ]
     return
 
 
@@ -358,7 +394,7 @@ def _(
     _HEADERS = {
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept-Language": "en-US,en;q=0.9"
+        "Accept-Language": "en-US,en;q=0.9",
     }
 
     # Get the bounds of all the vacancy ids
@@ -393,7 +429,10 @@ def _(
                 for job in jobs:
                     if job.get("pub_date"):
                         all_pub_dates.append(job["pub_date"])
-                log(f"  Default feed: {len(ids)} items, IDs {min(ids):,} - {max(ids):,}")
+                log(
+                    f"  Default feed: {len(ids)} items, IDs {
+                        min(ids):,} - {max(ids):,}"
+                )
         except Exception as e:
             log(f"  Default feed: error - {e}")
 
@@ -415,7 +454,7 @@ def _(
             }
 
         log(f"  Probing recent dates...")
-        for days_ago in range(10): # Go for 10 days ago
+        for days_ago in range(10):  # Go for 10 days ago
             date = datetime.now() - timedelta(days=days_ago)
             date_str = date.strftime("%Y%m%d")
             url = f"https://{domain}/careers/SearchJobs/{date_str}/feed/"
@@ -432,7 +471,10 @@ def _(
                             if job.get("pub_date"):
                                 all_pub_dates.append(job["pub_date"])
                         marker = " ⬆" if new_max > prev_max else ""
-                        log(f"  {date_str}: {len(ids)} items, max {max(ids):,}{marker}")
+                        log(
+                            f"  {date_str}: {len(ids)} items, max {
+                                max(ids):,}{marker}"
+                        )
                     else:
                         log(f"  {date_str}: no items")
             except Exception as e:
@@ -443,12 +485,17 @@ def _(
             try:
                 parsed_dates = []
                 for d in all_pub_dates:
-                    parsed_dates.append(datetime.strptime(d, "%a, %d %b %Y %H:%M:%S %z"))
+                    parsed_dates.append(
+                        datetime.strptime(d, "%a, %d %b %Y %H:%M:%S %z")
+                    )
                 highest_pub_date = max(parsed_dates).strftime("%Y-%m-%d")
             except:
                 highest_pub_date = max(all_pub_dates)
 
-        log(f"  Done: {len(all_ids)} unique IDs, range {min_id:,} - {max(all_ids):,}, highest pubDate: {highest_pub_date}")
+        log(
+            f"  Done: {len(all_ids)} unique IDs, range {
+                min_id:,} - {max(all_ids):,}, highest pubDate: {highest_pub_date}"
+        )
 
         return {
             "domain": domain,
@@ -459,6 +506,7 @@ def _(
             "unique_ids_found": len(all_ids),
             "highest_pub_date": highest_pub_date,
         }
+
     return (get_id_range,)
 
 
@@ -469,7 +517,7 @@ def _(ThreadPoolExecutor, as_completed, get_id_range, pl):
         all_results = []
 
         for batch_start in range(0, len(domains), batch_size):
-            batch = domains[batch_start:batch_start + batch_size]
+            batch = domains[batch_start: batch_start + batch_size]
 
             # Switch VPN
             # vpn_down(WG_DIR)
@@ -479,7 +527,8 @@ def _(ThreadPoolExecutor, as_completed, get_id_range, pl):
 
             # Process batch
             with ThreadPoolExecutor(max_workers=batch_size) as executor:
-                futures = {executor.submit(get_id_range, d, False): d for d in batch}
+                futures = {executor.submit(
+                    get_id_range, d, False): d for d in batch}
 
                 for future in as_completed(futures):
                     all_results.append(future.result())
@@ -493,13 +542,18 @@ def _(ThreadPoolExecutor, as_completed, get_id_range, pl):
         # Summary
         errors = df.filter(pl.col("error").is_not_null())
         complete = df.filter(pl.col("complete") == True)
-        incomplete = df.filter((pl.col("complete") == False) | (pl.col("complete").is_null()))
+        incomplete = df.filter(
+            (pl.col("complete") == False) | (pl.col("complete").is_null())
+        )
 
         print(f"\n--- Summary ---")
         print(f"Total: {len(df)}")
         print(f"Errors: {len(errors)}")
         print(f"Complete (<20 items): {len(complete)}")
-        print(f"Incomplete (20+ items): {len(incomplete.filter(pl.col('error').is_null()))}")
+        print(
+            f"Incomplete (20+ items): {
+                len(incomplete.filter(pl.col('error').is_null()))}"
+        )
 
         if len(errors) > 0:
             print(f"\nFailed domains:")
@@ -518,31 +572,36 @@ def _(get_connection, pl):
         conn = get_connection()
 
         # Rename columns to match the table schema
-        df_to_save = df.select([
-            pl.col("domain"),
-            pl.col("complete").alias("is_complete"),
-            pl.col("min_id").alias("est_min_id"),
-            pl.col("estimated_max_id").alias("est_max_id"),
-            pl.col("highest_pub_date"),
-            pl.col("address_space"),
-            pl.col("unique_ids_found").alias("density")
-        ])
+        df_to_save = df.select(
+            [
+                pl.col("domain"),
+                pl.col("complete").alias("is_complete"),
+                pl.col("min_id").alias("est_min_id"),
+                pl.col("estimated_max_id").alias("est_max_id"),
+                pl.col("highest_pub_date"),
+                pl.col("address_space"),
+                pl.col("unique_ids_found").alias("density"),
+            ]
+        )
 
         # INSERT OR IGNORE prevents overwriting existing rows
         for row in df_to_save.iter_rows(named=True):
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT OR IGNORE INTO avature_domains_xml_stats
                 (domain, is_complete, est_min_id, est_max_id, highest_pub_date, address_space, density)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (
-                row["domain"],
-                row["is_complete"],
-                row["est_min_id"],
-                row["est_max_id"],
-                row["highest_pub_date"],
-                row["address_space"],
-                row["density"]
-            ))
+            """,
+                (
+                    row["domain"],
+                    row["is_complete"],
+                    row["est_min_id"],
+                    row["est_max_id"],
+                    row["highest_pub_date"],
+                    row["address_space"],
+                    row["density"],
+                ),
+            )
 
         conn.commit()
         conn.close()
@@ -553,19 +612,23 @@ def _(get_connection, pl):
 
 @app.cell
 def _(pl, query_to_polars):
-    avature_domains_xml_stats = query_to_polars('SELECT * FROM avature_domains_xml_stats')
-    avature_domains_xml_stats.filter(pl.col('is_complete') == False)
+    avature_domains_xml_stats = query_to_polars(
+        "SELECT * FROM avature_domains_xml_stats"
+    )
+    avature_domains_xml_stats.filter(pl.col("is_complete") == False)
     return
 
 
 @app.cell
 def _(mo):
-    mo.md(r"""
+    mo.md(
+        r"""
     # Scraping `JobDetails`
     I am going to scrape the actual `JobDetails` url in a separate program as I need to tweak it a lot. Marimo is a reactive model, so I don't really feel like everything going downstream yet again while I'm waiting for everything to finish.
 
     IT was a good way to program in an exploratory fashion so I could get a better sense of what is needed.
-    """)
+    """
+    )
     return
 
 

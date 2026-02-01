@@ -38,10 +38,12 @@ class VPNRotator:
         vpn_client.down()
 
         # Get next available config (waits if all on cooldown)
-        config = cooldown_tracker.wait_and_get(self.vpn_configs, self.batch_ips)
+        config = cooldown_tracker.wait_and_get(
+            self.vpn_configs, self.batch_ips)
 
         # Check when this config was last used (for logging)
-        last_ts, seconds_ago = cooldown_tracker.get_last_used(config, self.batch_ips)
+        last_ts, seconds_ago = cooldown_tracker.get_last_used(
+            config, self.batch_ips)
 
         vpn_client.up(config)
 
@@ -54,11 +56,17 @@ class VPNRotator:
         # Log rotation
         now_str = datetime.now().strftime("%H:%M:%S")
         if last_ts is None:
-            logger.info(f"[{now_str}] VPN rotated to: {config} (first use this session)")
+            logger.info(
+                f"[{now_str}] VPN rotated to: {
+                    config} (first use this session)"
+            )
         else:
             mins_ago = int(seconds_ago // 60)
             secs_ago = int(seconds_ago % 60)
-            logger.info(f"[{now_str}] VPN rotated to: {config} (last used {mins_ago}m {secs_ago}s ago)")
+            logger.info(
+                f"[{now_str}] VPN rotated to: {
+                    config} (last used {mins_ago}m {secs_ago}s ago)"
+            )
 
         # Small delay to let VPN connection stabilize
         time.sleep(2)

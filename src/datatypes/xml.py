@@ -3,6 +3,7 @@ from typing import TypedDict
 
 class RSSMetadata(TypedDict, total=False):
     """RSS feed metadata from channel element."""
+
     title: str
     description: str
     link: str

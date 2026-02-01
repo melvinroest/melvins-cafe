@@ -1,0 +1,116 @@
+============================================================
+INFO:__main__:Batch 410 for 26 job pages
+INFO:__main__:============================================================
+INFO:vpn.vpn_rotator:[13:25:12] VPN rotated to: wg-IS-21.conf (last used 5m 59s ago)
+INFO:vpn.vpn_runner:Processing 26 items in parallel with VPN rotation [VPN: wg-IS-21.conf]
+INFO:jobpage_scrape_engine:  ['100.50.122.194']: [['https://jobs.lenovo.com/careers/JobDetail/Staff-BMC-Engineer/72881']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://jobs.lenovo.com/careers/JobDetail/Staff-BMC-Engineer/72881
+WARNING:jobpage_scrape_engine:HTTP 202 for https://jobs.lenovo.com/careers/JobDetail/Staff-BMC-Engineer/72881 headers={'Server': 'awselb/2.0', 'Date': 'Sun, 01 Feb 2026 12:25:19 GMT', 'Content-Length': '1983', 'Connection': 'keep-alive', 'x-amzn-waf-action': 'challenge', 'Cache-Control': 'no-store, max-age=0', 'Content-Type': 'text/html; charset=UTF-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Max-Age': '86400', 'Access-Control-Allow-Methods': 'OPTIONS,GET,POST', 'Access-Control-Expose-Headers': 'x-amzn-waf-action'} len(body)=1983
+WARNING:jobpage_scrape_engine:https://jobs.lenovo.com/careers/JobDetail/Staff-BMC-Engineer/72881:
+
+
+HTTP 202
+marking it in the db and moving on
+
+
+
+WARNING:jobpage_scrape_engine:  100.50.122.194: Failed https://jobs.lenovo.com/careers/JobDetail/Staff-BMC-Engineer/72881 - HTTP 202
+INFO:jobpage_scrape_engine:  https://jobs.lenovo.com/careers/JobDetail/Staff-BMC-Engineer/72881: Complete - 0 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['13.217.179.53']: [['https://koch.avature.net/careers/JobDetail/San-Leandro-California-United-States-Converting-Production-Supervisor-Corrugated/178718']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://koch.avature.net/careers/JobDetail/San-Leandro-California-United-States-Converting-Production-Supervisor-Corrugated/178718
+WARNING:jobpage_scrape_engine:HTTP 202 for https://koch.avature.net/careers/JobDetail/San-Leandro-California-United-States-Converting-Production-Supervisor-Corrugated/178718 headers={'Server': 'awselb/2.0', 'Date': 'Sun, 01 Feb 2026 12:25:23 GMT', 'Content-Length': '1983', 'Connection': 'keep-alive', 'x-amzn-waf-action': 'challenge', 'Cache-Control': 'no-store, max-age=0', 'Content-Type': 'text/html; charset=UTF-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Max-Age': '86400', 'Access-Control-Allow-Methods': 'OPTIONS,GET,POST', 'Access-Control-Expose-Headers': 'x-amzn-waf-action'} len(body)=1983
+WARNING:jobpage_scrape_engine:https://koch.avature.net/careers/JobDetail/San-Leandro-California-United-States-Converting-Production-Supervisor-Corrugated/178718:
+
+
+HTTP 202
+marking it in the db and moving on
+
+
+
+WARNING:jobpage_scrape_engine:  13.217.179.53: Failed https://koch.avature.net/careers/JobDetail/San-Leandro-California-United-States-Converting-Production-Supervisor-Corrugated/178718 - HTTP 202
+INFO:jobpage_scrape_engine:  https://koch.avature.net/careers/JobDetail/San-Leandro-California-United-States-Converting-Production-Supervisor-Corrugated/178718: Complete - 0 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['13.236.132.89']: [['https://recruitment.macquarie.com/careers/JobDetail/Senior-Associate-BI-Engineer/20012']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://recruitment.macquarie.com/careers/JobDetail/Senior-Associate-BI-Engineer/20012
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://recruitment.macquarie.com/careers/JobDetail/Senior-Associate-BI-Engineer/20012: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://recruitment.macquarie.com/careers/JobDetail/Senior-Associate-BI-Engineer/20012: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['154.59.120.131']: [['https://career.loreal.com/careers/JobDetail/Marketing-Internship/124611']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://career.loreal.com/careers/JobDetail/Marketing-Internship/124611
+WARNING:jobpage_scrape_engine:  154.59.120.131: Failed https://career.loreal.com/careers/JobDetail/Marketing-Internship/124611 - HTTP 403
+INFO:jobpage_scrape_engine:  https://career.loreal.com/careers/JobDetail/Marketing-Internship/124611: Complete - 0 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['18.168.66.124']: [['https://jobs.justice.gov.uk/careers/JobDetail/13935-Business-Change-Manager-National-Services/13935']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://jobs.justice.gov.uk/careers/JobDetail/13935-Business-Change-Manager-National-Services/13935
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://jobs.justice.gov.uk/careers/JobDetail/13935-Business-Change-Manager-National-Services/13935: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://jobs.justice.gov.uk/careers/JobDetail/13935-Business-Change-Manager-National-Services/13935: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['209.137.158.135']: [['https://kellybridge.avature.net/careers/JobDetail/Pequot-Lakes-Minnesota-United-States-Pequot-Lakes-Public-Schools-Substitute-Para/398590']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://kellybridge.avature.net/careers/JobDetail/Pequot-Lakes-Minnesota-United-States-Pequot-Lakes-Public-Schools-Substitute-Para/398590
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://kellybridge.avature.net/careers/JobDetail/Pequot-Lakes-Minnesota-United-States-Pequot-Lakes-Public-Schools-Substitute-Para/398590: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://kellybridge.avature.net/careers/JobDetail/Pequot-Lakes-Minnesota-United-States-Pequot-Lakes-Public-Schools-Substitute-Para/398590: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['209.137.158.139']: [['https://careers.lululemon.com/careers/JobDetail/Manager-Technical-Development/55454']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://careers.lululemon.com/careers/JobDetail/Manager-Technical-Development/55454
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://careers.lululemon.com/careers/JobDetail/Manager-Technical-Development/55454: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://careers.lululemon.com/careers/JobDetail/Manager-Technical-Development/55454: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['209.137.158.195']: [['https://unifi.avature.net/careers/JobDetail/1178-RNO-Delta-Full-Handling-RD2LED-Ramp-Lead-Driving-AM-PM-FT/9592']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://unifi.avature.net/careers/JobDetail/1178-RNO-Delta-Full-Handling-RD2LED-Ramp-Lead-Driving-AM-PM-FT/9592
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://unifi.avature.net/careers/JobDetail/1178-RNO-Delta-Full-Handling-RD2LED-Ramp-Lead-Driving-AM-PM-FT/9592: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://unifi.avature.net/careers/JobDetail/1178-RNO-Delta-Full-Handling-RD2LED-Ramp-Lead-Driving-AM-PM-FT/9592: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['209.137.158.201']: [['https://uclahealth.avature.net/careers/JobDetail/Medical-Assistant-Primary-Specialty-Care-Thousand-Oaks/28012']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://uclahealth.avature.net/careers/JobDetail/Medical-Assistant-Primary-Specialty-Care-Thousand-Oaks/28012
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://uclahealth.avature.net/careers/JobDetail/Medical-Assistant-Primary-Specialty-Care-Thousand-Oaks/28012: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://uclahealth.avature.net/careers/JobDetail/Medical-Assistant-Primary-Specialty-Care-Thousand-Oaks/28012: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['209.137.158.205']: [['https://gpshospitality.avature.net/careers/JobDetail/RAM-5862/87752']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://gpshospitality.avature.net/careers/JobDetail/RAM-5862/87752
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://gpshospitality.avature.net/careers/JobDetail/RAM-5862/87752: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://gpshospitality.avature.net/careers/JobDetail/RAM-5862/87752: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['209.137.158.211']: [['https://apply.deloitte.com/careers/JobDetail/Epic-ODBA-Manager/319705']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://apply.deloitte.com/careers/JobDetail/Epic-ODBA-Manager/319705
+INFO:jobpage_scrape_engine:HTTP 200
+INFO:jobpage_scrape_engine:scrape_ip_for_jobpages/HTTP 200
+INFO:jobpage_scrape_engine:https://apply.deloitte.com/careers/JobDetail/Epic-ODBA-Manager/319705: db.jobs.save_job_html(job_url, html)
+INFO:jobpage_scrape_engine:  https://apply.deloitte.com/careers/JobDetail/Epic-ODBA-Manager/319705: Complete - 1 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['3.11.208.192']: [['https://careers.tesco.com/careers/JobDetail/Duty-Pharmacy-Manager-Minehead/113415']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://careers.tesco.com/careers/JobDetail/Duty-Pharmacy-Manager-Minehead/113415
+WARNING:jobpage_scrape_engine:  3.11.208.192: Failed https://careers.tesco.com/careers/JobDetail/Duty-Pharmacy-Manager-Minehead/113415 - HTTP 403
+INFO:jobpage_scrape_engine:  https://careers.tesco.com/careers/JobDetail/Duty-Pharmacy-Manager-Minehead/113415: Complete - 0 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['35.155.142.107']: [['https://portaldesign.avature.net/careers/JobDetail/Houston-Texas-United-States-Test/1']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://portaldesign.avature.net/careers/JobDetail/Houston-Texas-United-States-Test/1
+WARNING:jobpage_scrape_engine:  35.155.142.107: Failed https://portaldesign.avature.net/careers/JobDetail/Houston-Texas-United-States-Test/1 - HTTP 404
+INFO:jobpage_scrape_engine:  https://portaldesign.avature.net/careers/JobDetail/Houston-Texas-United-States-Test/1: Complete - 0 pages fetched
+INFO:__main__:process_single_ip saving result
+INFO:jobpage_scrape_engine:  ['51.163.163.159']: [['https://careers.cbre.com/careers/JobDetail/Servicetechniker-in-Automation-100-in-Basel/222440']] to fetch
+INFO:jobpage_scrape_engine:fetch_job_page: https://careers.cbre.com/careers/JobDetail/Servicetechniker-in-Automation-100-in-Basel/222440
+WARNING:jobpage_scrape_engine:HTTP 202 for https://careers.cbre.com/careers/JobDetail/Servicetechniker-in-Automation-100-in-Basel/222440 headers={'Server': 'awselb/2.0', 'Date': 'Sun, 01 Feb 2026 12:26:14 GMT', 'Content-Length': '1995', 'Connection': 'keep-alive', 'x-amzn-waf-action': 'challenge', 'Cache-Control': 'no-store, max-age=0', 'Content-Type': 'text/html; charset=UTF-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Max-Age': '86400', 'Access-Control-Allow-Methods': 'OPTIONS,GET,POST', 'Access-Control-Expose-Headers': 'x-amzn-waf-action'} len(body)=1995
+WARNING:jobpage_scrape_engine:https://careers.cbre.com/careers/JobDetail/Servicetechniker-in-Automation-100-in-Basel/222440:
+
+
+HTTP 202
+marking it in the db and moving on
+
+
+
+WARNING:jobpage_scrape_engine:  51.163.163.159: Failed https://careers.cbre.com/careers/JobDetail/Servicetechniker-in-Automation-100-in-Basel/222440 - HTTP 202

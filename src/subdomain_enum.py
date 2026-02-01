@@ -32,6 +32,7 @@ API_KEYS = {
 # TOOL RUNNERS (external binaries)
 # ============================================================
 
+
 def run_subfinder(domain):
     """Run subfinder and return results"""
     print("[*] Running subfinder...")
@@ -40,15 +41,25 @@ def run_subfinder(domain):
             ["subfinder", "-d", domain, "-silent"],
             capture_output=True,
             text=True,
-            timeout=300
+            timeout=300,
         )
         subs = set(result.stdout.strip().split("\n"))
         subs.discard("")
         return {"status": "ok", "tool": "subfinder", "results": subs}
     except FileNotFoundError:
-        return {"status": "error", "tool": "subfinder", "error": "not installed", "results": set()}
+        return {
+            "status": "error",
+            "tool": "subfinder",
+            "error": "not installed",
+            "results": set(),
+        }
     except subprocess.TimeoutExpired:
-        return {"status": "error", "tool": "subfinder", "error": "timed out", "results": set()}
+        return {
+            "status": "error",
+            "tool": "subfinder",
+            "error": "timed out",
+            "results": set(),
+        }
 
 
 def run_assetfinder(domain):
@@ -59,21 +70,32 @@ def run_assetfinder(domain):
             ["assetfinder", "-subs-only", domain],
             capture_output=True,
             text=True,
-            timeout=300
+            timeout=300,
         )
         subs = set(result.stdout.strip().split("\n"))
         subs = {s for s in subs if s.endswith(domain)}
         subs.discard("")
         return {"status": "ok", "tool": "assetfinder", "results": subs}
     except FileNotFoundError:
-        return {"status": "error", "tool": "assetfinder", "error": "not installed", "results": set()}
+        return {
+            "status": "error",
+            "tool": "assetfinder",
+            "error": "not installed",
+            "results": set(),
+        }
     except subprocess.TimeoutExpired:
-        return {"status": "error", "tool": "assetfinder", "error": "timed out", "results": set()}
+        return {
+            "status": "error",
+            "tool": "assetfinder",
+            "error": "timed out",
+            "results": set(),
+        }
 
 
 # ============================================================
 # API SOURCES (no install needed)
 # ============================================================
+
 
 def run_crtsh(domain):
     """Query crt.sh certificate transparency logs"""
@@ -93,18 +115,29 @@ def run_crtsh(domain):
             subs.discard("")
             return {"status": "ok", "tool": "crt.sh", "results": subs}
         else:
-            return {"status": "error", "tool": "crt.sh", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "crt.sh",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
         return {"status": "error", "tool": "crt.sh", "error": str(e), "results": set()}
     except ValueError:
-        return {"status": "error", "tool": "crt.sh", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "crt.sh",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_alienvault(domain):
     """Query AlienVault OTX - free, no API key needed"""
     print("[*] Querying AlienVault OTX...")
     try:
-        url = f"https://otx.alienvault.com/api/v1/indicators/domain/{domain}/passive_dns"
+        url = f"https://otx.alienvault.com/api/v1/indicators/domain/{
+            domain}/passive_dns"
         headers = {"Accept": "application/json"}
         response = requests.get(url, headers=headers, timeout=30)
         if response.status_code == 200:
@@ -117,11 +150,26 @@ def run_alienvault(domain):
             subs.discard("")
             return {"status": "ok", "tool": "alienvault", "results": subs}
         else:
-            return {"status": "error", "tool": "alienvault", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "alienvault",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "alienvault", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "alienvault",
+            "error": str(e),
+            "results": set(),
+        }
     except ValueError:
-        return {"status": "error", "tool": "alienvault", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "alienvault",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_hackertarget(domain):
@@ -139,20 +187,36 @@ def run_hackertarget(domain):
                         subs.add(hostname)
             # Check for error messages
             if "error" in response.text.lower() or "api count" in response.text.lower():
-                return {"status": "error", "tool": "hackertarget", "error": "rate limited", "results": set()}
+                return {
+                    "status": "error",
+                    "tool": "hackertarget",
+                    "error": "rate limited",
+                    "results": set(),
+                }
             subs.discard("")
             return {"status": "ok", "tool": "hackertarget", "results": subs}
         else:
-            return {"status": "error", "tool": "hackertarget", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "hackertarget",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "hackertarget", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "hackertarget",
+            "error": str(e),
+            "results": set(),
+        }
 
 
 def run_threatcrowd(domain):
     """Query ThreatCrowd - free, no key"""
     print("[*] Querying ThreatCrowd...")
     try:
-        url = f"https://www.threatcrowd.org/searchApi/v2/domain/report/?domain={domain}"
+        url = f"https://www.threatcrowd.org/searchApi/v2/domain/report/?domain={
+            domain}"
         response = requests.get(url, timeout=30)
         if response.status_code == 200:
             data = response.json()
@@ -163,11 +227,26 @@ def run_threatcrowd(domain):
             subs.discard("")
             return {"status": "ok", "tool": "threatcrowd", "results": subs}
         else:
-            return {"status": "error", "tool": "threatcrowd", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "threatcrowd",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "threatcrowd", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "threatcrowd",
+            "error": str(e),
+            "results": set(),
+        }
     except ValueError:
-        return {"status": "error", "tool": "threatcrowd", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "threatcrowd",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_urlscan(domain):
@@ -187,18 +266,29 @@ def run_urlscan(domain):
             subs.discard("")
             return {"status": "ok", "tool": "urlscan", "results": subs}
         else:
-            return {"status": "error", "tool": "urlscan", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "urlscan",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
         return {"status": "error", "tool": "urlscan", "error": str(e), "results": set()}
     except ValueError:
-        return {"status": "error", "tool": "urlscan", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "urlscan",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_wayback(domain):
     """Query Wayback Machine for historical subdomains"""
     print("[*] Querying Wayback Machine...")
     try:
-        url = f"http://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=json&fl=original&collapse=urlkey"
+        url = f"http://web.archive.org/cdx/search/cdx?url=*.{
+            domain}/*&output=json&fl=original&collapse=urlkey"
         response = requests.get(url, timeout=60)
         if response.status_code == 200:
             subs = set()
@@ -208,9 +298,10 @@ def run_wayback(domain):
                     if entry:
                         url_str = entry[0]
                         # Extract hostname from URL
-                        match = re.search(r'https?://([^/]+)', url_str)
+                        match = re.search(r"https?://([^/]+)", url_str)
                         if match:
-                            hostname = match.group(1).split(":")[0]  # Remove port
+                            hostname = match.group(1).split(":")[
+                                0]  # Remove port
                             if hostname.endswith(domain):
                                 subs.add(hostname)
             except (ValueError, IndexError):
@@ -218,7 +309,12 @@ def run_wayback(domain):
             subs.discard("")
             return {"status": "ok", "tool": "wayback", "results": subs}
         else:
-            return {"status": "error", "tool": "wayback", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "wayback",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
         return {"status": "error", "tool": "wayback", "error": str(e), "results": set()}
 
@@ -233,7 +329,8 @@ def run_rapiddns(domain):
         if response.status_code == 200:
             subs = set()
             # Parse HTML for subdomains
-            pattern = r'<td>([a-zA-Z0-9\-\.]+\.' + re.escape(domain) + r')</td>'
+            pattern = r"<td>([a-zA-Z0-9\-\.]+\." + \
+                re.escape(domain) + r")</td>"
             matches = re.findall(pattern, response.text)
             for match in matches:
                 if match.endswith(domain):
@@ -241,16 +338,27 @@ def run_rapiddns(domain):
             subs.discard("")
             return {"status": "ok", "tool": "rapiddns", "results": subs}
         else:
-            return {"status": "error", "tool": "rapiddns", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "rapiddns",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "rapiddns", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "rapiddns",
+            "error": str(e),
+            "results": set(),
+        }
 
 
 def run_certspotter(domain):
     """Query CertSpotter - free tier"""
     print("[*] Querying CertSpotter...")
     try:
-        url = f"https://api.certspotter.com/v1/issuances?domain={domain}&include_subdomains=true&expand=dns_names"
+        url = f"https://api.certspotter.com/v1/issuances?domain={
+            domain}&include_subdomains=true&expand=dns_names"
         response = requests.get(url, timeout=30)
         if response.status_code == 200:
             data = response.json()
@@ -263,11 +371,26 @@ def run_certspotter(domain):
             subs.discard("")
             return {"status": "ok", "tool": "certspotter", "results": subs}
         else:
-            return {"status": "error", "tool": "certspotter", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "certspotter",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "certspotter", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "certspotter",
+            "error": str(e),
+            "results": set(),
+        }
     except ValueError:
-        return {"status": "error", "tool": "certspotter", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "certspotter",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_bufferover(domain):
@@ -289,11 +412,26 @@ def run_bufferover(domain):
             subs.discard("")
             return {"status": "ok", "tool": "bufferover", "results": subs}
         else:
-            return {"status": "error", "tool": "bufferover", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "bufferover",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "bufferover", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "bufferover",
+            "error": str(e),
+            "results": set(),
+        }
     except ValueError:
-        return {"status": "error", "tool": "bufferover", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "bufferover",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_anubis(domain):
@@ -311,11 +449,21 @@ def run_anubis(domain):
             subs.discard("")
             return {"status": "ok", "tool": "anubis", "results": subs}
         else:
-            return {"status": "error", "tool": "anubis", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "anubis",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
         return {"status": "error", "tool": "anubis", "error": str(e), "results": set()}
     except ValueError:
-        return {"status": "error", "tool": "anubis", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "anubis",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_hackertarget_api(domain):
@@ -334,13 +482,28 @@ def run_hackertarget_api(domain):
                     if hostname.endswith(domain):
                         subs.add(hostname)
             if "error" in response.text.lower() or "api count" in response.text.lower():
-                return {"status": "error", "tool": "hackertarget_zone", "error": "rate limited", "results": set()}
+                return {
+                    "status": "error",
+                    "tool": "hackertarget_zone",
+                    "error": "rate limited",
+                    "results": set(),
+                }
             subs.discard("")
             return {"status": "ok", "tool": "hackertarget_zone", "results": subs}
         else:
-            return {"status": "error", "tool": "hackertarget_zone", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "hackertarget_zone",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "hackertarget_zone", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "hackertarget_zone",
+            "error": str(e),
+            "results": set(),
+        }
 
 
 def run_dnsdumpster(domain):
@@ -357,12 +520,24 @@ def run_dnsdumpster(domain):
         response = session.get(url, headers=headers, timeout=30)
 
         if response.status_code != 200:
-            return {"status": "error", "tool": "dnsdumpster", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "dnsdumpster",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
 
         # Extract JWT token from hx-headers attribute
-        jwt_match = re.search(r'hx-headers=\'\{"Authorization":\s*"([^"]+)"\}\'', response.text)
+        jwt_match = re.search(
+            r'hx-headers=\'\{"Authorization":\s*"([^"]+)"\}\'', response.text
+        )
         if not jwt_match:
-            return {"status": "error", "tool": "dnsdumpster", "error": "no JWT token found", "results": set()}
+            return {
+                "status": "error",
+                "tool": "dnsdumpster",
+                "error": "no JWT token found",
+                "results": set(),
+            }
 
         jwt_token = jwt_match.group(1)
 
@@ -373,15 +548,17 @@ def run_dnsdumpster(domain):
             "User-Agent": headers["User-Agent"],
             "Content-Type": "application/x-www-form-urlencoded",
             "Origin": "https://dnsdumpster.com",
-            "Referer": "https://dnsdumpster.com/"
+            "Referer": "https://dnsdumpster.com/",
         }
 
-        response = session.post(api_url, data={"target": domain}, headers=api_headers, timeout=30)
+        response = session.post(
+            api_url, data={"target": domain}, headers=api_headers, timeout=30
+        )
 
         if response.status_code == 200:
             subs = set()
             # Parse HTML response for subdomains
-            pattern = r'([a-zA-Z0-9\-\.]+\.' + re.escape(domain) + r')'
+            pattern = r"([a-zA-Z0-9\-\.]+\." + re.escape(domain) + r")"
             matches = re.findall(pattern, response.text)
             for match in matches:
                 if match.endswith(domain) and not match.startswith("."):
@@ -390,14 +567,25 @@ def run_dnsdumpster(domain):
             subs.discard(domain)  # Remove the base domain itself
             return {"status": "ok", "tool": "dnsdumpster", "results": subs}
         else:
-            return {"status": "error", "tool": "dnsdumpster", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "dnsdumpster",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "dnsdumpster", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "dnsdumpster",
+            "error": str(e),
+            "results": set(),
+        }
 
 
 # ============================================================
 # API KEY SOURCES (require keys set in environment)
 # ============================================================
+
 
 def run_virustotal(domain):
     """Query VirusTotal - requires VIRUSTOTAL_API_KEY
@@ -405,11 +593,17 @@ def run_virustotal(domain):
     """
     api_key = API_KEYS.get("virustotal")
     if not api_key:
-        return {"status": "error", "tool": "virustotal", "error": "no API key (set VIRUSTOTAL_API_KEY)", "results": set()}
+        return {
+            "status": "error",
+            "tool": "virustotal",
+            "error": "no API key (set VIRUSTOTAL_API_KEY)",
+            "results": set(),
+        }
 
     print("[*] Querying VirusTotal...")
     try:
-        url = f"https://www.virustotal.com/vtapi/v2/domain/report?apikey={api_key}&domain={domain}"
+        url = f"https://www.virustotal.com/vtapi/v2/domain/report?apikey={
+            api_key}&domain={domain}"
         response = requests.get(url, timeout=30)
         if response.status_code == 200:
             data = response.json()
@@ -420,22 +614,52 @@ def run_virustotal(domain):
             subs.discard("")
             return {"status": "ok", "tool": "virustotal", "results": subs}
         elif response.status_code == 204:
-            return {"status": "error", "tool": "virustotal", "error": "rate limited (4/min, 500/day)", "results": set()}
+            return {
+                "status": "error",
+                "tool": "virustotal",
+                "error": "rate limited (4/min, 500/day)",
+                "results": set(),
+            }
         elif response.status_code == 403:
-            return {"status": "error", "tool": "virustotal", "error": "invalid API key", "results": set()}
+            return {
+                "status": "error",
+                "tool": "virustotal",
+                "error": "invalid API key",
+                "results": set(),
+            }
         else:
-            return {"status": "error", "tool": "virustotal", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "virustotal",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "virustotal", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "virustotal",
+            "error": str(e),
+            "results": set(),
+        }
     except ValueError:
-        return {"status": "error", "tool": "virustotal", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "virustotal",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_securitytrails(domain):
     """Query SecurityTrails - requires SECURITYTRAILS_API_KEY"""
     api_key = API_KEYS.get("securitytrails")
     if not api_key:
-        return {"status": "error", "tool": "securitytrails", "error": "no API key (set SECURITYTRAILS_API_KEY)", "results": set()}
+        return {
+            "status": "error",
+            "tool": "securitytrails",
+            "error": "no API key (set SECURITYTRAILS_API_KEY)",
+            "results": set(),
+        }
 
     print("[*] Querying SecurityTrails...")
     try:
@@ -451,11 +675,26 @@ def run_securitytrails(domain):
             subs.discard("")
             return {"status": "ok", "tool": "securitytrails", "results": subs}
         else:
-            return {"status": "error", "tool": "securitytrails", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "securitytrails",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
-        return {"status": "error", "tool": "securitytrails", "error": str(e), "results": set()}
+        return {
+            "status": "error",
+            "tool": "securitytrails",
+            "error": str(e),
+            "results": set(),
+        }
     except ValueError:
-        return {"status": "error", "tool": "securitytrails", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "securitytrails",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_shodan(domain):
@@ -465,7 +704,12 @@ def run_shodan(domain):
     """
     api_key = API_KEYS.get("shodan")
     if not api_key:
-        return {"status": "error", "tool": "shodan", "error": "no API key (set SHODAN_API_KEY)", "results": set()}
+        return {
+            "status": "error",
+            "tool": "shodan",
+            "error": "no API key (set SHODAN_API_KEY)",
+            "results": set(),
+        }
 
     print("[*] Querying Shodan...")
     try:
@@ -485,17 +729,42 @@ def run_shodan(domain):
             subs.discard(domain)
             return {"status": "ok", "tool": "shodan", "results": subs}
         elif response.status_code == 401:
-            return {"status": "error", "tool": "shodan", "error": "invalid API key", "results": set()}
+            return {
+                "status": "error",
+                "tool": "shodan",
+                "error": "invalid API key",
+                "results": set(),
+            }
         elif response.status_code == 402:
-            return {"status": "error", "tool": "shodan", "error": "out of query credits", "results": set()}
+            return {
+                "status": "error",
+                "tool": "shodan",
+                "error": "out of query credits",
+                "results": set(),
+            }
         elif response.status_code == 429:
-            return {"status": "error", "tool": "shodan", "error": "rate limited", "results": set()}
+            return {
+                "status": "error",
+                "tool": "shodan",
+                "error": "rate limited",
+                "results": set(),
+            }
         else:
-            return {"status": "error", "tool": "shodan", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "shodan",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
         return {"status": "error", "tool": "shodan", "error": str(e), "results": set()}
     except ValueError:
-        return {"status": "error", "tool": "shodan", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "shodan",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 def run_chaos(domain):
@@ -505,7 +774,12 @@ def run_chaos(domain):
     """
     api_key = API_KEYS.get("chaos")
     if not api_key:
-        return {"status": "error", "tool": "chaos", "error": "no API key (set CHAOS_API_KEY)", "results": set()}
+        return {
+            "status": "error",
+            "tool": "chaos",
+            "error": "no API key (set CHAOS_API_KEY)",
+            "results": set(),
+        }
 
     print("[*] Querying Chaos...")
     try:
@@ -521,23 +795,44 @@ def run_chaos(domain):
             subs.discard("")
             return {"status": "ok", "tool": "chaos", "results": subs}
         elif response.status_code == 401:
-            return {"status": "error", "tool": "chaos", "error": "invalid API key", "results": set()}
+            return {
+                "status": "error",
+                "tool": "chaos",
+                "error": "invalid API key",
+                "results": set(),
+            }
         elif response.status_code == 404:
             # Domain not in Chaos database (not an error, just no data)
             return {"status": "ok", "tool": "chaos", "results": set()}
         elif response.status_code == 429:
-            return {"status": "error", "tool": "chaos", "error": "rate limited", "results": set()}
+            return {
+                "status": "error",
+                "tool": "chaos",
+                "error": "rate limited",
+                "results": set(),
+            }
         else:
-            return {"status": "error", "tool": "chaos", "error": f"HTTP {response.status_code}", "results": set()}
+            return {
+                "status": "error",
+                "tool": "chaos",
+                "error": f"HTTP {response.status_code}",
+                "results": set(),
+            }
     except requests.exceptions.RequestException as e:
         return {"status": "error", "tool": "chaos", "error": str(e), "results": set()}
     except ValueError:
-        return {"status": "error", "tool": "chaos", "error": "invalid JSON", "results": set()}
+        return {
+            "status": "error",
+            "tool": "chaos",
+            "error": "invalid JSON",
+            "results": set(),
+        }
 
 
 # ============================================================
 # VALIDATION
 # ============================================================
+
 
 def run_dnsx(subdomains):
     """Validate subdomains with dnsx"""
@@ -552,7 +847,7 @@ def run_dnsx(subdomains):
             input=input_data,
             capture_output=True,
             text=True,
-            timeout=300
+            timeout=300,
         )
         live = set(result.stdout.strip().split("\n"))
         live.discard("")
@@ -569,6 +864,7 @@ def run_dnsx(subdomains):
 # ============================================================
 # REPORTING
 # ============================================================
+
 
 def print_report(tool_results):
     """Print a summary report of all tools"""
@@ -606,7 +902,8 @@ def print_unique_per_tool(tool_results):
     print("\nUNIQUE FINDINGS PER TOOL:")
     print("-" * 60)
 
-    all_results = {r["tool"]: r["results"] for r in tool_results if r["status"] == "ok"}
+    all_results = {r["tool"]: r["results"]
+                   for r in tool_results if r["status"] == "ok"}
 
     unique_counts = []
     for tool, subs in all_results.items():
@@ -650,16 +947,34 @@ TOOLS = {
     # "securitytrails": run_securitytrails,  # Requires business email / manual approval
 }
 
+
 def main():
-    parser = argparse.ArgumentParser(description="Subdomain enumeration using multiple tools and APIs")
+    parser = argparse.ArgumentParser(
+        description="Subdomain enumeration using multiple tools and APIs"
+    )
     parser.add_argument("-d", "--domain", help="Target domain")
-    parser.add_argument("-o", "--output", help="Output file (default: domain_subs.txt)")
-    parser.add_argument("--no-validate", action="store_true", help="Skip DNS validation")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Show all subdomains")
-    parser.add_argument("--show-unique", action="store_true", help="Show unique findings per tool")
-    parser.add_argument("-t", "--threads", type=int, default=12, help="Number of threads (default: 12)")
-    parser.add_argument("--only", nargs="+", help=f"Run only specific tools. Options: {', '.join(TOOLS.keys())}")
-    parser.add_argument("--list-tools", action="store_true", help="List available tools and exit")
+    parser.add_argument(
+        "-o", "--output", help="Output file (default: domain_subs.txt)")
+    parser.add_argument(
+        "--no-validate", action="store_true", help="Skip DNS validation"
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Show all subdomains"
+    )
+    parser.add_argument(
+        "--show-unique", action="store_true", help="Show unique findings per tool"
+    )
+    parser.add_argument(
+        "-t", "--threads", type=int, default=12, help="Number of threads (default: 12)"
+    )
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        help=f"Run only specific tools. Options: {', '.join(TOOLS.keys())}",
+    )
+    parser.add_argument(
+        "--list-tools", action="store_true", help="List available tools and exit"
+    )
     args = parser.parse_args()
 
     # List tools and exit
@@ -694,19 +1009,22 @@ def main():
     # Run all sources in parallel
     tool_results = []
     with ThreadPoolExecutor(max_workers=args.threads) as executor:
-        futures = {executor.submit(func, arg): func.__name__ for func, arg in sources}
+        futures = {executor.submit(
+            func, arg): func.__name__ for func, arg in sources}
         for future in as_completed(futures):
             try:
                 result = future.result()
                 tool_results.append(result)
             except Exception as e:
                 func_name = futures[future]
-                tool_results.append({
-                    "status": "error",
-                    "tool": func_name.replace("run_", ""),
-                    "error": str(e),
-                    "results": set()
-                })
+                tool_results.append(
+                    {
+                        "status": "error",
+                        "tool": func_name.replace("run_", ""),
+                        "error": str(e),
+                        "results": set(),
+                    }
+                )
 
     # Print report
     print_report(tool_results)

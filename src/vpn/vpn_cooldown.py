@@ -69,7 +69,7 @@ class VPNCooldownTracker:
         with self.lock:
             # Bad VPNs are never available
             if config in self.bad_vpns:
-                return float('inf')
+                return float("inf")
 
             now = time.time()
             max_wait = 0
@@ -111,7 +111,7 @@ class VPNCooldownTracker:
         Skips configs marked as bad.
         """
         best_config = None
-        min_wait = float('inf')
+        min_wait = float("inf")
 
         for config in configs:
             # Skip bad VPNs
@@ -159,7 +159,8 @@ class VPNCooldownTracker:
         if wait > 0:
             logger.info(f"All VPN configs on cooldown for current IPs")
             logger.info(f"Waiting {wait:.0f}s for {config} to be available...")
-            time.sleep(wait) # NOTE: potential race condition here. Fine for now.
+            # NOTE: potential race condition here. Fine for now.
+            time.sleep(wait)
 
         return config
 

@@ -5,6 +5,8 @@ Tests each VPN config for connectivity and DNS resolution.
 Run from project root: python src/vpn/test_vpn.py
 """
 
+from vpn import vpn_client
+import requests
 import sys
 import time
 import logging
@@ -13,10 +15,8 @@ from pathlib import Path
 # Add src/ to path so imports work when running this script directly
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import requests
-from vpn import vpn_client
 
-logging.basicConfig(level=logging.INFO, format='%(message)s')
+logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
 TEST_DOMAINS = [
@@ -30,11 +30,7 @@ TIMEOUT = 10
 
 def test_config(config):
     """Test a single VPN config. Returns dict with results."""
-    results = {
-        "config": config,
-        "connected": False,
-        "domains": {}
-    }
+    results = {"config": config, "connected": False, "domains": {}}
 
     # Try to connect
     vpn_client.down()
@@ -50,26 +46,36 @@ def test_config(config):
 
     # Test each domain
     for domain in TEST_DOMAINS:
-        url = f"https://{domain}/careers" if "avature" in domain else f"https://{domain}"
+        url = (
+            f"https://{domain}/careers" if "avature" in domain else f"https://{domain}"
+        )
         try:
             r = requests.get(url, timeout=TIMEOUT)
-            results["domains"][domain] = {"status": r.status_code, "error": None}
+            results["domains"][domain] = {
+                "status": r.status_code, "error": None}
             logger.info(f"  {domain}: {r.status_code}")
         except requests.exceptions.SSLError as e:
             results["domains"][domain] = {"status": None, "error": "SSL_ERROR"}
             logger.info(f"  {domain}: SSL_ERROR")
         except requests.exceptions.ConnectionError as e:
             if "NameResolutionError" in str(e) or "nodename" in str(e):
-                results["domains"][domain] = {"status": None, "error": "DNS_FAILED"}
+                results["domains"][domain] = {
+                    "status": None, "error": "DNS_FAILED"}
                 logger.info(f"  {domain}: DNS_FAILED")
             else:
-                results["domains"][domain] = {"status": None, "error": "CONNECTION_ERROR"}
+                results["domains"][domain] = {
+                    "status": None,
+                    "error": "CONNECTION_ERROR",
+                }
                 logger.info(f"  {domain}: CONNECTION_ERROR")
         except requests.exceptions.Timeout:
             results["domains"][domain] = {"status": None, "error": "TIMEOUT"}
             logger.info(f"  {domain}: TIMEOUT")
         except Exception as e:
-            results["domains"][domain] = {"status": None, "error": str(type(e).__name__)}
+            results["domains"][domain] = {
+                "status": None,
+                "error": str(type(e).__name__),
+            }
             logger.info(f"  {domain}: {type(e).__name__}")
 
     return results
@@ -146,7 +152,10 @@ def main():
 
     good, bad = diagnose_results(all_results)
 
-    logger.info(f"\nSummary: {len(good)} good, {len(bad)} bad out of {len(configs)} tested")
+    logger.info(
+        f"\nSummary: {len(good)} good, {
+            len(bad)} bad out of {len(configs)} tested"
+    )
 
     return 0
 

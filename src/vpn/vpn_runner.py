@@ -13,7 +13,14 @@ from http_client import RequestTracker
 logger = logging.getLogger(__name__)
 
 
-def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: RequestTracker, max_workers=20, get_row_label=None):
+def run_with_vpn_rotation(
+    rows,
+    process_row,
+    vpn_configs,
+    request_tracker: RequestTracker,
+    max_workers=20,
+    get_row_label=None,
+):
     """
     Run parallel workers with coordinated VPN rotation.
 
@@ -45,7 +52,8 @@ def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: Reque
     random.shuffle(vpn_configs)
 
     # Collect IPs from current batch for cooldown tracking
-    batch_ips = [row.get('ip') for row in rows if hasattr(row, 'get') and row.get('ip')]
+    batch_ips = [row.get("ip")
+                 for row in rows if hasattr(row, "get") and row.get("ip")]
 
     # Create rotator to handle VPN rotation logic
     rotator = VPNRotator(batch_ips, vpn_configs, request_tracker)
@@ -54,7 +62,9 @@ def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: Reque
     rotator.rotate()
 
     num_workers = len(rows)
-    coordinator = VPNRotationCoordinator(num_workers, rotator.rotate, mark_bad_fn=rotator.mark_bad)
+    coordinator = VPNRotationCoordinator(
+        num_workers, rotator.rotate, mark_bad_fn=rotator.mark_bad
+    )
 
     # Set up Ctrl+C handler with force-quit on 3 presses within 10 seconds
     ctrl_c_times = []
@@ -69,16 +79,23 @@ def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: Reque
         ctrl_c_times.extend(recent)
 
         if len(ctrl_c_times) >= 3:
-            logger.info("\n\n[3x Ctrl+C detected - forcing immediate shutdown...]")
+            logger.info(
+                "\n\n[3x Ctrl+C detected - forcing immediate shutdown...]")
             vpn_client.down()
             os.kill(os.getpid(), signal.SIGKILL)
         else:
-            logger.info(f"\n\n[Ctrl+C detected ({len(ctrl_c_times)}/3) - requesting graceful shutdown...]")
+            logger.info(
+                f"\n\n[Ctrl+C detected ({len(ctrl_c_times)
+                                         }/3) - requesting graceful shutdown...]"
+            )
             coordinator.request_shutdown()
 
     old_handler = signal.signal(signal.SIGINT, signal_handler)
 
-    logger.info(f"Processing {num_workers} items in parallel with VPN rotation [VPN: {rotator.current_config}]")
+    logger.info(
+        f"Processing {num_workers} items in parallel with VPN rotation [VPN: {
+            rotator.current_config}]"
+    )
 
     def worker(worker_id, row):
         """Worker wrapper that handles exceptions."""
@@ -95,8 +112,7 @@ def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: Reque
     try:
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             futures = {
-                executor.submit(worker, i, row): row
-                for i, row in enumerate(rows)
+                executor.submit(worker, i, row): row for i, row in enumerate(rows)
             }
             for future in as_completed(futures):
                 row = futures[future]
@@ -108,7 +124,10 @@ def run_with_vpn_rotation(rows, process_row, vpn_configs, request_tracker: Reque
                     logger.info(f"  {label}: Unhandled error - {e}")
 
         total_requests, rate = request_tracker.get_stats()
-        logger.info(f"\nStats: {total_requests:,} requests, {rate:.1f} req/s avg")
+        logger.info(
+            f"\nStats: {total_requests:,} requests, {
+                rate:.1f} req/s avg"
+        )
     finally:
         # Always clean up VPN and restore signal handler
         vpn_client.down()

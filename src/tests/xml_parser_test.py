@@ -1,3 +1,5 @@
+import xml_parser
+import textwrap
 import os
 import sys
 import unittest
@@ -5,9 +7,6 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 sys.path.insert(0, ROOT)
-
-import textwrap
-import xml_parser
 
 
 EXAMPLE_XML = textwrap.dedent(
@@ -51,8 +50,11 @@ class TestXmlParser(unittest.TestCase):
         self.assertEqual(len(items), 2)
         self.assertEqual(channel.get("title"), "careers")
         self.assertEqual(channel.get("description"), "careers")
-        self.assertEqual(channel.get("link"), "https://example.avature.net/careers")
-        self.assertEqual(channel.get("lastBuildDate"), "Mon, 23 Sep 2024 00:00:00 +0000")
+        self.assertEqual(channel.get("link"),
+                         "https://example.avature.net/careers")
+        self.assertEqual(
+            channel.get("lastBuildDate"), "Mon, 23 Sep 2024 00:00:00 +0000"
+        )
 
     def test_parse_job_from_item(self):
         items, _ = xml_parser.parse_xml_feed(self.xml)
@@ -60,8 +62,13 @@ class TestXmlParser(unittest.TestCase):
         self.assertIsNotNone(job)
         self.assertEqual(job["domain"], self.domain)
         self.assertEqual(job["job_id"], 6153)
-        self.assertEqual(job["job_url"], "https://example.avature.net/careers/JobDetail/Staff-Physician-Venice-Family-Clinic-Inglewood/6153")
-        self.assertEqual(job["title"], "Staff Physician - Venice Family Clinic - Inglewood")
+        self.assertEqual(
+            job["job_url"],
+            "https://example.avature.net/careers/JobDetail/Staff-Physician-Venice-Family-Clinic-Inglewood/6153",
+        )
+        self.assertEqual(
+            job["title"], "Staff Physician - Venice Family Clinic - Inglewood"
+        )
         self.assertEqual(job["xml_feed_description"], "- 6172")
         self.assertEqual(job["pub_date"], "Thu, 11 May 2023 00:00:00 +0000")
 
@@ -74,18 +81,24 @@ class TestXmlParser(unittest.TestCase):
             jobs[0]["job_url"],
             "https://example.avature.net/careers/JobDetail/Staff-Physician-Venice-Family-Clinic-Inglewood/6153",
         )
-        self.assertEqual(jobs[0]["title"], "Staff Physician - Venice Family Clinic - Inglewood")
+        self.assertEqual(
+            jobs[0]["title"], "Staff Physician - Venice Family Clinic - Inglewood"
+        )
         self.assertEqual(jobs[0]["xml_feed_description"], "- 6172")
-        self.assertEqual(jobs[0]["pub_date"], "Thu, 11 May 2023 00:00:00 +0000")
+        self.assertEqual(jobs[0]["pub_date"],
+                         "Thu, 11 May 2023 00:00:00 +0000")
         self.assertEqual(jobs[1]["domain"], self.domain)
         self.assertEqual(jobs[1]["job_id"], 26278)
         self.assertEqual(
             jobs[1]["job_url"],
             "https://example.avature.net/careers/JobDetail/Attending-Physician-Staff-Anesthesiologist-Westwood/26278",
         )
-        self.assertEqual(jobs[1]["title"], "Attending Physician- Staff Anesthesiologist, Westwood")
+        self.assertEqual(
+            jobs[1]["title"], "Attending Physician- Staff Anesthesiologist, Westwood"
+        )
         self.assertEqual(jobs[1]["xml_feed_description"], "- 26192")
-        self.assertEqual(jobs[1]["pub_date"], "Tue, 25 Jul 2023 00:00:00 +0000")
+        self.assertEqual(jobs[1]["pub_date"],
+                         "Tue, 25 Jul 2023 00:00:00 +0000")
 
     def test_helpers(self):
         jobs = xml_parser.parse_jobs_from_response(self.domain, self.xml)

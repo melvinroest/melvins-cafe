@@ -4,6 +4,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 VPN_ROTATION_THRESHOLD = 99
+
+
 class VPNRotationCoordinator:
     """
     Coordinates VPN rotation across parallel domain workers.
@@ -15,7 +17,7 @@ class VPNRotationCoordinator:
 
     def __init__(self, num_workers, rotate_fn, mark_bad_fn=None):
         self.num_workers = num_workers
-        self.rotate_fn = rotate_fn # Callback to rotate VPN
+        self.rotate_fn = rotate_fn  # Callback to rotate VPN
         self.mark_bad_fn = mark_bad_fn  # Callback to mark VPN as bad
         self.lock = threading.Lock()
         self.condition = threading.Condition(self.lock)
@@ -28,7 +30,8 @@ class VPNRotationCoordinator:
     def log_request(self, worker_id):
         """Log a request for a worker. Returns current count."""
         with self.lock:
-            self.worker_requests[worker_id] = self.worker_requests.get(worker_id, 0) + 1
+            self.worker_requests[worker_id] = self.worker_requests.get(
+                worker_id, 0) + 1
             return self.worker_requests[worker_id]
 
     def get_request_count(self, worker_id):
@@ -77,15 +80,25 @@ class VPNRotationCoordinator:
                 # Check if all workers failed immediately (bad VPN detection)
                 # If generation > 0 (not first connection) and all workers have < 5 requests, VPN is bad
                 if self.generation > 0 and self.mark_bad_fn:
-                    max_requests = max(self.worker_requests.values()) if self.worker_requests else 0
+                    max_requests = (
+                        max(self.worker_requests.values())
+                        if self.worker_requests
+                        else 0
+                    )
                     if max_requests < 5:
-                        logger.warning(f"All workers failed immediately after rotation (max {max_requests} requests)")
+                        logger.warning(
+                            f"All workers failed immediately after rotation (max {
+                                max_requests} requests)"
+                        )
                         logger.warning("Marking VPN as BAD")
                         self.mark_bad_fn()
 
                 # All workers halted - rotate VPN
                 logger.info("=" * 60)
-                logger.info(f"All {active_count} workers halted ({reason}), rotating VPN...")
+                logger.info(
+                    f"All {active_count} workers halted ({
+                        reason}), rotating VPN..."
+                )
                 self.rotate_fn()
                 self.generation += 1
                 self.halted_workers.clear()
@@ -94,7 +107,11 @@ class VPNRotationCoordinator:
                 self.condition.notify_all()
             else:
                 # Wait for rotation
-                while self.generation == current_gen and worker_id not in self.done_workers and not self.shutdown_requested:
+                while (
+                    self.generation == current_gen
+                    and worker_id not in self.done_workers
+                    and not self.shutdown_requested
+                ):
                     self.condition.wait()
 
             return self.generation
@@ -109,17 +126,30 @@ class VPNRotationCoordinator:
             active_count = self.num_workers - len(self.done_workers)
             halted_count = len(self.halted_workers)
 
-            if halted_count >= active_count and active_count > 0 and not self.shutdown_requested:
+            if (
+                halted_count >= active_count
+                and active_count > 0
+                and not self.shutdown_requested
+            ):
                 # Check for bad VPN before rotating
                 if self.generation > 0 and self.mark_bad_fn:
-                    max_requests = max(self.worker_requests.values()) if self.worker_requests else 0
+                    max_requests = (
+                        max(self.worker_requests.values())
+                        if self.worker_requests
+                        else 0
+                    )
                     if max_requests < 5:
-                        logger.warning(f"All workers failed immediately after rotation (max {max_requests} requests)")
+                        logger.warning(
+                            f"All workers failed immediately after rotation (max {
+                                max_requests} requests)"
+                        )
                         logger.warning("Marking VPN as BAD")
                         self.mark_bad_fn()
 
                 logger.info("=" * 60)
-                logger.info(f"All {active_count} remaining workers halted, rotating VPN...")
+                logger.info(
+                    f"All {active_count} remaining workers halted, rotating VPN..."
+                )
                 self.rotate_fn()
                 self.generation += 1
                 self.halted_workers.clear()

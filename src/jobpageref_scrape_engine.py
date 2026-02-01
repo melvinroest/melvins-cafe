@@ -1,3 +1,7 @@
+from datatypes import ScrapeSummary
+from http_client import TrackedSession, RequestTracker
+from vpn import VPN_ROTATION_THRESHOLD
+from xml_parser import parse_jobs_from_response
 import time
 import math
 import logging
@@ -5,14 +9,11 @@ import logging
 import db
 
 logger = logging.getLogger(__name__)
-from xml_parser import parse_jobs_from_response
-from vpn import VPN_ROTATION_THRESHOLD
-from http_client import TrackedSession, RequestTracker
-from datatypes import ScrapeSummary
 
 REQUEST_TRACKER = RequestTracker()
 BATCH_SIZE = 20
 REQUEST_DELAY = 0.1  # seconds between requests
+
 
 def compute_resume_state(last_probed, search_min, search_max, batch_size=BATCH_SIZE):
     """Compute resume and batch counts for a search range."""
@@ -29,7 +30,8 @@ def compute_resume_state(last_probed, search_min, search_max, batch_size=BATCH_S
     if resume_from > search_max:
         remaining_batches = 0
     else:
-        remaining_batches = math.ceil((search_max - resume_from + 1) / batch_size)
+        remaining_batches = math.ceil(
+            (search_max - resume_from + 1) / batch_size)
 
     return resume_from, batches_skipped, total_batches, remaining_batches
 
@@ -38,7 +40,10 @@ def print_progress(batches_done, total_batches, total_found):
     """Print periodic progress including request rate."""
     pct = (batches_done / total_batches) * 100
     _, rate = REQUEST_TRACKER.get_stats()
-    logger.info(f"    {batches_done}/{total_batches} batches ({pct:.1f}%) - {total_found} jobs found - {rate:.1f} req/s")
+    logger.info(
+        f"    {batches_done}/{total_batches} batches ({pct:.1f}%) - {
+            total_found} jobs found - {rate:.1f} req/s"
+    )
 
 
 def fetch_default_feed(session, domain, feed_url):
@@ -84,7 +89,11 @@ def build_batch_url(domain, id_batch):
 def _shutdown_result(domain, total_found):
     """Log shutdown and return shutdown summary."""
     logger.info(f"  {domain}: Shutdown requested, stopping...")
-    return ScrapeSummary(jobs_found=total_found, outcome="shutdown", requests_made=REQUEST_TRACKER.get_total_count())
+    return ScrapeSummary(
+        jobs_found=total_found,
+        outcome="shutdown",
+        requests_made=REQUEST_TRACKER.get_total_count(),
+    )
 
 
 def probe_id_batch(session, domain, id_batch):
@@ -106,18 +115,25 @@ def probe_id_batch(session, domain, id_batch):
         jobs = parse_jobs_from_response(domain, r.text)
         # Filter to only jobs whose ID was in our batch (avoid false positives)
         batch_set = set(id_batch)
-        return [j for j in jobs if j['job_id'] in batch_set], 200
+        return [j for j in jobs if j["job_id"] in batch_set], 200
 
     except Exception as e:
         return [], f"error:{e}"
 
+
 def save_for_small_domain(domain, feed_url, jobs, worker_id, coordinator):
     inserted = db.jobs.save_jobs(jobs, feed_url)
     db.domains.mark_discovery_complete(domain)
-    logger.info(f"  {domain}: Actually complete! {len(jobs)} jobs ({inserted} new)")
+    logger.info(
+        f"  {domain}: Actually complete! {
+            len(jobs)} jobs ({inserted} new)"
+    )
     coordinator.mark_done(worker_id)
 
-def scrape_domain_for_jobrefs(domain, feed_url, est_min_id, est_max_id, coordinator, worker_id, rotator):
+
+def scrape_domain_for_jobrefs(
+    domain, feed_url, est_min_id, est_max_id, coordinator, worker_id, rotator
+):
     """
     Discover all jobs for a domain.
 
@@ -152,12 +168,18 @@ def scrape_domain_for_jobrefs(domain, feed_url, est_min_id, est_max_id, coordina
 
     # Check for resume point
     last_probed = db.domains.get_last_probed_id(domain)
-    resume_from, batches_skipped, total_batches, remaining_batches = compute_resume_state(
-        last_probed, search_min, search_max
+    resume_from, batches_skipped, total_batches, remaining_batches = (
+        compute_resume_state(last_probed, search_min, search_max)
     )
-    logger.info(f"  {domain}: est_min={est_min_id:,}, est_max={est_max_id:,} -> search {search_min:,} to {search_max:,}")
+    logger.info(
+        f"  {domain}: est_min={est_min_id:,}, est_max={
+            est_max_id:,} -> search {search_min:,} to {search_max:,}"
+    )
     if batches_skipped:
-        logger.info(f"  {domain}: Resuming from ID {resume_from:,} (skipping {batches_skipped:,} batches)")
+        logger.info(
+            f"  {domain}: Resuming from ID {
+                resume_from:,} (skipping {batches_skipped:,} batches)"
+        )
 
     logger.info(f"  {domain}: {remaining_batches:,} batches to go")
 
@@ -169,7 +191,10 @@ def scrape_domain_for_jobrefs(domain, feed_url, est_min_id, est_max_id, coordina
 
         # Check if we should halt for VPN rotation before this batch
         if coordinator.should_halt(worker_id):
-            logger.info(f"  {domain}: Hit {VPN_ROTATION_THRESHOLD} requests, waiting for VPN rotation...")
+            logger.info(
+                f"  {domain}: Hit {
+                    VPN_ROTATION_THRESHOLD} requests, waiting for VPN rotation..."
+            )
             coordinator.halt_and_wait(worker_id, reason="request_limit")
             # After rotation, recreate session (new IP means new cookies needed)
             session = TrackedSession(REQUEST_TRACKER, domain)
@@ -188,10 +213,16 @@ def scrape_domain_for_jobrefs(domain, feed_url, est_min_id, est_max_id, coordina
             # On any error, if we have a coordinator, halt and wait for VPN rotation
             # Special handling for 406: mark VPN as burned
             if status == 406:
-                logger.warning(f"  {domain}: HTTP 406 - marking VPN {rotator.current_config} as burned for 30 minutes...")
+                logger.warning(
+                    f"  {
+                        domain}: HTTP 406 - marking VPN {rotator.current_config} as burned for 30 minutes..."
+                )
                 rotator.mark_burned()
 
-            logger.warning(f"  {domain}: HTTP {status}, halting for VPN rotation...")
+            logger.warning(
+                f"  {domain}: HTTP {
+                    status}, halting for VPN rotation..."
+            )
             coordinator.halt_and_wait(worker_id, reason=f"http_{status}")
             # After rotation, recreate session and retry because IP address change
             session = TrackedSession(REQUEST_TRACKER, domain)
@@ -215,4 +246,8 @@ def scrape_domain_for_jobrefs(domain, feed_url, est_min_id, est_max_id, coordina
 
     db.domains.mark_discovery_complete(domain)
     logger.info(f"  {domain}: Complete - {total_found} jobs found")
-    return ScrapeSummary(jobs_found=total_found,outcome="completed",requests_made=REQUEST_TRACKER.get_total_count())
+    return ScrapeSummary(
+        jobs_found=total_found,
+        outcome="completed",
+        requests_made=REQUEST_TRACKER.get_total_count(),
+    )

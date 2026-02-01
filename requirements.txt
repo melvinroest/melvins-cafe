@@ -1,4 +1,7 @@
+beautifulsoup4
+lxml
 marimo
 polars
+pyperclip
 requests
 xmltodict
